@@ -1,4 +1,6 @@
 """Reader基类"""
+import os
+import pandas as pd
 from abc import ABC, abstractmethod
 
 from ..context import ExecutionContext
@@ -31,6 +33,52 @@ class BaseReader(ABC):
             exec_ctx: ExecutionContext
         """
         pass
+
+    def _read_from_mock(self, params: dict, plan_info, date_key: str = 'date') -> pd.DataFrame:
+        """
+        从配置的 mock 目录读取文件
+        
+        Args:
+            params: 请求参数
+            plan_info: 计划信息
+            date_key: 日期参数的键名，默认为 'date'（Baostock 使用 'date'，Tushare 使用 'trade_date'）
+            
+        Returns:
+            pd.DataFrame: 读取的数据
+        """
+        mock_dir = self.mock_data_dir
+        
+        if not os.path.exists(mock_dir):
+            raise FileNotFoundError(f"Mock directory not found: {mock_dir}")
+        
+        if os.path.isfile(mock_dir):
+            return pd.read_csv(mock_dir)
+        
+        # 构建预期的文件名：$business_type_$matching_$timeline_cut.csv
+        business_type = plan_info.business_type
+        matching = plan_info.matching_strategy
+        timeline_cut = plan_info.timeline_cut_strategy
+        
+        # 对于 timeline 策略，添加日期
+        if matching == 'timeline' and date_key in params:
+            date_str = params[date_key].replace('-', '') if isinstance(params[date_key], str) else str(params[date_key])
+            expected_filename = f"{business_type}_{matching}_{timeline_cut}_{date_str}.csv"
+        else:
+            expected_filename = f"{business_type}_{matching}_{timeline_cut}.csv"
+        
+        expected_file_path = os.path.join(mock_dir, expected_filename)
+        
+        # 检查预期文件是否存在
+        if os.path.exists(expected_file_path):
+            return pd.read_csv(expected_file_path)
+        
+        # 如果预期文件不存在，尝试读取目录中的第一个 CSV 文件
+        csv_files = [f for f in os.listdir(mock_dir) if f.endswith('.csv')]
+        if csv_files:
+            file_path = os.path.join(mock_dir, csv_files[0])
+            return pd.read_csv(file_path)
+        
+        return pd.DataFrame()
 
 
 class ReaderFactory:

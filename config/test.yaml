@@ -1,3 +1,17 @@
+# 数据库配置
+database:
+  host: "localhost"
+  port: 5432
+  database: "quant"
+  user: "martin"
+  password: "passw0rd"
+
+# 调度器配置
+scheduler:
+  db_url: "postgresql://martin:passw0rd@localhost:5432/quant"
+  max_instances: 1
+  misfire_grace_time: 60
+
 collect: # collect模块配置根
   work_dir: "work" # 工作根目录
   thread_poll: # 线程池配置，异步模式必须配置
@@ -49,68 +63,34 @@ collect: # collect模块配置根
         timeline_cut: day
       reader:
         source: "tushare" # 必填（tushare/baostock），找不到直接报错
-        enable: true # 默认true
+        enable: false # 默认true
         type: "daily_stock" # 必填
         interval: 10 # 单位秒，数据源限流
         mock_mode: true # 调试阶段以本地事先保存好的文件触发
         mock_data_dir: "data/input/daily/bs"
       mapper:
         type: "tushare_daily" # 必填，找不到直接报错
+        enable: false # 默认true,false时mapper writer均不工作
+      writer:
+        type: "pg/daily_stock" # 必填，找不到直接报错
+
+    - name: "250318-260319全量日K采集"
+      concurrent: false # 默认false
+      mode: "sync" # 默认sync
+      once_on_startup: true # schedule启动后仅执行一次
+      enabled: true # 默认true
+      strategy:
+        trade_date_pattern: "20250318~20250319"
+        matching: timeline
+      reader:
+        source: "tushare" # 必填（tushare/baostock），找不到直接报错
+        enable: true # 默认true
+        type: "daily_stock" # 必填
+        interval: 10 # 单位秒，数据源限流
+        mock_mode: true # 调试阶段以本地事先保存好的文件触发
+        mock_data_dir: "data/input/daily/ts"
+      mapper:
+        type: "tushare_daily" # 必填，找不到直接报错
         enable: true # 默认true,false时mapper writer均不工作
       writer:
         type: "pg/daily_stock" # 必填，找不到直接报错
-    - name: "股票今日"
-      concurrent: true
-      cron: "0 17 * * *" # 与once_on_startup 必须至少配置一个
-      strategy:
-        matching: timeline
-      reader:
-        source: "tushare"
-        type: "daily_stock"
-        mock_mode: true
-        mock_data_dir: "data/input/daily/bs"
-      mapper:
-        type: "tushare_daily"
-      writer:
-        type: "pg/daily_stock"
-    - name: "指数历史日K代码_2015-firstrun"
-      mode: "async"
-      async_mode: "thread_pool" # 默认thread_pool (可选daemon)
-      once_on_startup: true
-      enabled: true
-      strategy:
-        trade_date_pattern: 20150101~today-1 # 2015年1月1日至昨天
-      reader:
-        source: "baostock"
-        type: "daily_index"
-        interval: 10 # 单位秒，数据源限流
-        mock_mode: true
-        mock_data_dir: "data/input/daily/bs"
-      mapper:
-        type: "baostock_daily"
-      writer:
-        type: "pg/daily_index"
-    - name: "指数今日"
-      mode: "sync"
-      cron: "0 17 * * *"
-      enabled: true
-      strategy:
-      reader:
-        source: "baostock"
-        type: "daily_index"
-        mock_mode: true
-        mock_data_dir: "data/input/daily/bs"
-      mapper:
-        type: "baostock_daily"
-      writer:
-        type: "pg/daily_index"
-    - name: "异常日线文件修复"
-      mode: "async"
-      async_mode: "daemon"
-      cron: "0 18 * * *"
-      enabled: true
-      process_dir: "process_error/baostock_daily"
-      mapper:
-        type: "baostock_daily"
-      writer:
-        type: "pg/daily_stock"

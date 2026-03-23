@@ -289,6 +289,45 @@ class ExecutionContext:
         
         return self._reader_step_ctx
 
+    def get_processing_step(self) -> bool:
+        """
+        获取状态为 processing 的步骤
+        用于异步处理场景，当 reader 未启用时
+        """
+        table_name = self._get_table_name()
+        
+        step_dict = self._step_dao.get_processing_step(self._plan_info.id, table_name)
+        
+        if not step_dict:
+            return False
+
+        step_info = StepInfo(
+            id=step_dict["id"],
+            plan_id=step_dict["plan_id"],
+            code=step_dict["code"],
+            period=step_dict["period"],
+            freq=step_dict["freq"],
+            timeline_date=step_dict["timeline_date"],
+            timeline_start=step_dict["timeline_start"],
+            timeline_end=step_dict["timeline_end"],
+            status=step_dict["status"],
+            record_read=step_dict["record_read"],
+            record_write=step_dict["record_write"],
+            record_fail=step_dict["record_fail"],
+            csv_file_path=step_dict["csv_file_path"],
+            started_at=step_dict["started_at"],
+            finished_at=step_dict["finished_at"],
+            error_msg=step_dict["error_msg"],
+            try_count=step_dict["try_count"]
+        )
+        
+        self._current_step_ctx = _InternalStepContext(step_info, self._db, self._step_dao, self._mode)
+        self._reader_step_ctx = ReaderStepContext(self._current_step_ctx)
+        self._mapper_step_ctx = MapperStepContext(self._current_step_ctx)
+        self._writer_step_ctx = WriterStepContext(self._current_step_ctx)
+        
+        return True
+
     def get_mapper_step_context(self) -> Optional[MapperStepContext]:
         """获取 Mapper Step 上下文"""
         return self._mapper_step_ctx

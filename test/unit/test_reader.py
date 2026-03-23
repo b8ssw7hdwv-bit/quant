@@ -76,7 +76,7 @@ class TestBaostockReader:
             "source": "baostock",
             "type": "daily_stock",
             "mock_mode": True,
-            "mock_data_dir": "/tmp/mock"
+            "mock_data_dir": "data/input/daily"
         }
 
     @pytest.fixture
@@ -150,10 +150,15 @@ class TestBaostockReader:
         assert params["freq"] == 5
 
     def test_read_from_mock_empty_dir(self, reader):
-        """测试从空目录读取"""
+        """测试从不存在的目录读取"""
         reader.mock_data_dir = "/nonexistent"
-        result = reader._read_from_mock({})
-        assert result.empty
+        # 创建 mock 的 plan_info
+        mock_plan_info = Mock()
+        mock_plan_info.business_type = "行情"
+        mock_plan_info.matching_strategy = "timeline"
+        mock_plan_info.timeline_cut_strategy = "day"
+        with pytest.raises(FileNotFoundError):
+            reader._read_from_mock({}, mock_plan_info)
 
 
 class TestTushareReader:
@@ -172,7 +177,7 @@ class TestTushareReader:
             "source": "tushare",
             "type": "daily_stock",
             "mock_mode": True,
-            "mock_data_dir": "/tmp/mock",
+            "mock_data_dir": "data/input/daily",
             "token": "test_token"
         }
 
@@ -239,7 +244,12 @@ class TestTushareReader:
             temp_path = f.name
 
         reader.mock_data_dir = temp_path
-        result = reader._read_from_mock({})
+        # 创建 mock 的 plan_info
+        mock_plan_info = Mock()
+        mock_plan_info.business_type = "行情"
+        mock_plan_info.matching_strategy = "timeline"
+        mock_plan_info.timeline_cut_strategy = "day"
+        result = reader._read_from_mock({}, mock_plan_info)
         os.unlink(temp_path)
         assert not result.empty
 

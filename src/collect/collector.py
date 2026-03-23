@@ -48,6 +48,10 @@ class Collector:
         self.reader = ReaderFactory.get(self.source, reader_cfg.get("type", ""), reader_cfg)
         self.mapper = MapperFactory.get(mapper_cfg.get("type", ""), mapper_cfg)
         self.writer = WriterFactory.get(writer_cfg_with_db.get("type", "pg"), writer_cfg_with_db)
+        
+        # 检查 enable 字段
+        self.reader_enabled = reader_cfg.get("enable", True)
+        self.mapper_enabled = mapper_cfg.get("enable", True)
 
     def _get_work_dir(self, date_str: str = None) -> str:
         """获取工作目录: work/task_name/source/type/"""
@@ -88,7 +92,14 @@ class Collector:
             
             result = self._execute_loop(exec_ctx)
             
-            self._plan_dao.update_status(plan_info.id, 'finished')
+            # 检查是否还有待处理的步骤
+            pending_count = exec_ctx.get_pending_count()
+            if pending_count == 0:
+                self._plan_dao.update_status(plan_info.id, 'finished')
+                logger.info(f"Plan {plan_info.id} completed successfully")
+            else:
+                # 还有待处理的步骤，保持运行状态
+                logger.info(f"Plan {plan_info.id} has {pending_count} pending steps, keeping status as running")
             
             return result
         except Exception as e:
@@ -289,6 +300,12 @@ class Collector:
 
     def _batch_insert_steps(self, plan_info: PlanInfo, steps: List[dict]):
         """批量插入步骤"""
+        # 对于行情类型，一次性加载所有交易日到内存
+        trading_days = set()
+        if plan_info.business_type == '行情' and plan_info.matching_strategy == 'timeline':
+            trading_days = set(self._step_dao.get_all_trading_days())
+            logger.info(f"Loaded {len(trading_days)} trading days into memory")
+        
         if plan_info.matching_strategy == 'code':
             timeline_cut = plan_info.timeline_cut_strategy
             if timeline_cut.endswith('m'):
@@ -314,6 +331,16 @@ class Collector:
         else:
             table_name = 'jnl_timeline_period'
             for step in steps:
+                # 对于行情类型，检查是否为交易日
+                if plan_info.business_type == '行情' and trading_days:
+                    timeline_date = step['timeline_date']
+                    if timeline_date not in trading_days:
+                        logger.info(f"Skip non-trading day: {timeline_date}")
+                        continue
+                elif plan_info.business_type == '行情' and not trading_days:
+                    # 如果没有加载到交易日数据，不进行过滤
+                    logger.warning("No trading days loaded from t_trading_calendar, skipping trading day check")
+                
                 self._step_dao.insert_step(table_name, plan_info.id, **{
                     'period': step['period'],
                     'timeline_date': step['timeline_date'],
@@ -331,18 +358,36 @@ class Collector:
         work_dir = self._get_work_dir()
         os.makedirs(work_dir, exist_ok=True)
         
+        # 检查是否有可用的组件
+        if not self.reader_enabled and not self.mapper_enabled:
+            logger.info("No components enabled, exiting loop")
+            result['message'] = "Reader is disabled and Mapper is disabled"
+            return result
+        
         while True:
             try:
-                self.reader.read(exec_ctx)
+                # 只有reader启用时才执行read
+                if self.reader_enabled:
+                    self.reader.read(exec_ctx)
+                else:
+                    # reader未启用时，尝试获取当前步骤（可能是异步处理的步骤）
+                    if not exec_ctx.has_current_step():
+                        # 尝试获取状态为 processing 的步骤
+                        if not exec_ctx.get_processing_step():
+                            logger.info("No processing steps available, exiting loop")
+                            break
                 
                 if not exec_ctx.has_current_step():
                     break
                 
                 result['total'] += 1
                 
-                mapper_step_ctx = exec_ctx.get_mapper_step_context()
-                self.mapper.map(exec_ctx, mapper_step_ctx)
+                # 只有mapper启用时才执行map
+                if self.mapper_enabled:
+                    mapper_step_ctx = exec_ctx.get_mapper_step_context()
+                    self.mapper.map(exec_ctx, mapper_step_ctx)
                 
+                # 始终执行writer（如果有数据需要写入）
                 writer_step_ctx = exec_ctx.get_writer_step_context()
                 self.writer.write(exec_ctx, writer_step_ctx)
                 
@@ -355,6 +400,7 @@ class Collector:
             except Exception as e:
                 logger.error(f"Step failed: {e}")
                 result['failed'] += 1
+                exec_ctx.end_step()
         
         return result
 

@@ -54,8 +54,9 @@ class PostgresWriter(BaseWriter):
                 with open(temp_file, 'r') as f:
                     cursor.copy_expert(copy_sql, f)
                 
-                cursor.execute(f"SELECT COUNT(*) FROM {table}")
-                count = cursor.fetchone()[0]
+                # 使用 len(df) 作为插入的行数，而不是查询表的总行数
+                # 这样可以避免在表很大时的性能问题
+                count = len(df)
             
             writer_step_ctx.ready(count)
             

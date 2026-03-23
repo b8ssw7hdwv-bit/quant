@@ -30,7 +30,8 @@ class TushareReader(BaseReader):
         params = self._build_params(step_info)
         
         if self.mock_mode:
-            df = self._read_from_mock(params)
+            plan_info = exec_ctx.get_plan()
+            df = self._read_from_mock(params, plan_info)
         else:
             if self.reader_type == "daily_stock":
                 df = self.read_daily_stock(params)
@@ -66,27 +67,10 @@ class TushareReader(BaseReader):
         
         return params
 
-    def _read_from_mock(self, params: dict) -> pd.DataFrame:
+    def _read_from_mock(self, params: dict, plan_info) -> pd.DataFrame:
         """从配置的 mock 目录读取文件"""
-        mock_dir = self.mock_data_dir
-        
-        if not os.path.exists(mock_dir):
-            raise FileNotFoundError(f"Mock directory not found: {mock_dir}")
-        
-        if os.path.isfile(mock_dir):
-            return pd.read_csv(mock_dir)
-        
-        csv_files = [f for f in os.listdir(mock_dir) if f.endswith('.csv')]
-        if not csv_files:
-            return pd.DataFrame()
-        
-        for csv_file in csv_files:
-            file_path = os.path.join(mock_dir, csv_file)
-            df = pd.read_csv(file_path)
-            if not df.empty:
-                return df
-        
-        return pd.DataFrame()
+        # 调用基类的 _read_from_mock 方法，Tushare 使用 'trade_date' 作为日期参数的键名
+        return super()._read_from_mock(params, plan_info, date_key='trade_date')
 
     def read_daily_stock(self, params: dict) -> pd.DataFrame:
         """读取日线股票"""

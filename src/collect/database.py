@@ -3,6 +3,7 @@ import psycopg2
 from typing import Optional, List, Dict, Any
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import date, datetime
 
 
 @dataclass
@@ -184,17 +185,85 @@ class StepDao:
 
     def get_pending_step(self, plan_id: int, table_name: str) -> Optional[Dict[str, Any]]:
         """获取下一个待处理的步骤"""
-        sql = f"""
-            SELECT id, plan_id, code, period, freq,
-                   timeline_date, timeline_start, timeline_end,
-                   status, record_read, record_write, record_fail,
-                   csv_file_path, started_at, finished_at, error_msg, try_count
-            FROM {table_name}
-            WHERE plan_id = %s AND status = 'pending'
-            ORDER BY id
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED
-        """
+        # 根据表名选择合适的列
+        if table_name == 'jnl_timeline_period':
+            sql = f"""
+                SELECT id, plan_id, NULL as code, period, NULL as freq,
+                       timeline_date, NULL as timeline_start, NULL as timeline_end,
+                       status, record_read, record_write, record_fail,
+                       csv_file_path, started_at, finished_at, error_msg, try_count
+                FROM {table_name}
+                WHERE plan_id = %s AND status = 'pending'
+                ORDER BY id
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            """
+        elif table_name == 'jnl_code_period':
+            sql = f"""
+                SELECT id, plan_id, code, period, NULL as freq,
+                       NULL as timeline_date, timeline_start, timeline_end,
+                       status, record_read, record_write, record_fail,
+                       csv_file_path, started_at, finished_at, error_msg, try_count
+                FROM {table_name}
+                WHERE plan_id = %s AND status = 'pending'
+                ORDER BY id
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            """
+        else:  # jnl_code_min
+            sql = f"""
+                SELECT id, plan_id, code, NULL as period, freq,
+                       NULL as timeline_date, timeline_start, timeline_end,
+                       status, record_read, record_write, record_fail,
+                       csv_file_path, started_at, finished_at, error_msg, try_count
+                FROM {table_name}
+                WHERE plan_id = %s AND status = 'pending'
+                ORDER BY id
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            """
+        row = self._db.execute_one(sql, (plan_id,))
+        return self._row_to_dict(row) if row else None
+
+    def get_processing_step(self, plan_id: int, table_name: str) -> Optional[Dict[str, Any]]:
+        """获取状态为 processing 的步骤"""
+        # 根据表名选择合适的列
+        if table_name == 'jnl_timeline_period':
+            sql = f"""
+                SELECT id, plan_id, NULL as code, period, NULL as freq,
+                       timeline_date, NULL as timeline_start, NULL as timeline_end,
+                       status, record_read, record_write, record_fail,
+                       csv_file_path, started_at, finished_at, error_msg, try_count
+                FROM {table_name}
+                WHERE plan_id = %s AND status = 'processing'
+                ORDER BY id
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            """
+        elif table_name == 'jnl_code_period':
+            sql = f"""
+                SELECT id, plan_id, code, period, NULL as freq,
+                       NULL as timeline_date, timeline_start, timeline_end,
+                       status, record_read, record_write, record_fail,
+                       csv_file_path, started_at, finished_at, error_msg, try_count
+                FROM {table_name}
+                WHERE plan_id = %s AND status = 'processing'
+                ORDER BY id
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            """
+        else:  # jnl_code_min
+            sql = f"""
+                SELECT id, plan_id, code, NULL as period, freq,
+                       NULL as timeline_date, timeline_start, timeline_end,
+                       status, record_read, record_write, record_fail,
+                       csv_file_path, started_at, finished_at, error_msg, try_count
+                FROM {table_name}
+                WHERE plan_id = %s AND status = 'processing'
+                ORDER BY id
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            """
         row = self._db.execute_one(sql, (plan_id,))
         return self._row_to_dict(row) if row else None
 
@@ -239,6 +308,12 @@ class StepDao:
         row = self._db.execute_one(sql, (plan_id,))
         return row[0] if row else 0
 
+    def count_pending_and_processing(self, plan_id: int, table_name: str) -> int:
+        """统计待处理和处理中数量"""
+        sql = f"SELECT COUNT(*) FROM {table_name} WHERE plan_id = %s AND status IN ('pending', 'processing')"
+        row = self._db.execute_one(sql, (plan_id,))
+        return row[0] if row else 0
+
     def insert_step(self, table_name: str, plan_id: int, **kwargs) -> None:
         """插入步骤"""
         fields = ["plan_id"] + list(kwargs.keys())
@@ -248,6 +323,12 @@ class StepDao:
         
         sql = f"INSERT INTO {table_name} ({fields_sql}) VALUES ({placeholders}) ON CONFLICT DO NOTHING"
         self._db.execute(sql, tuple(values))
+
+    def get_all_trading_days(self) -> List[date]:
+        """获取所有交易日"""
+        sql = "SELECT cal_date FROM t_trading_calendar WHERE is_trading_day = true"
+        rows = self._db.execute(sql)
+        return [row[0] for row in rows]
 
     def _row_to_dict(self, row: tuple) -> Dict[str, Any]:
         """行转字典"""

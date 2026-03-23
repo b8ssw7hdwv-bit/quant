@@ -186,6 +186,7 @@ INSERT INTO dict_act_ent_type (act_ent_type, ent_type_name, description, sort_or
 ('大学', '大学', '高校企业', 6),
 ('自然人', '自然人', '自然人控股', 7),
 ('企业', '其他企业', '其他类型企业', 8),
+('其他', '其他', '其他', 98),
 ('OTH', '其他', '其他类型', 99);
 
 -- 3.5 基础表：股票信息
@@ -360,7 +361,6 @@ CREATE INDEX idx_adj_factor_stock ON t_adj_factor(stock_code, trade_date DESC);
 DROP TABLE IF EXISTS t_trading_calendar;
 CREATE TABLE t_trading_calendar (
     cal_date DATE NOT NULL,
-    exchange_code VARCHAR(10) NOT NULL,
     is_trading_day BOOLEAN DEFAULT FALSE,
     is_weekend BOOLEAN DEFAULT FALSE,
     is_holiday BOOLEAN DEFAULT FALSE,
@@ -369,7 +369,7 @@ CREATE TABLE t_trading_calendar (
     PRIMARY KEY (cal_date, exchange_code)
 );
 
-CREATE INDEX idx_trading_calendar_exchange ON t_trading_calendar(exchange_code, cal_date);
+CREATE INDEX idx_trading_calendar ON t_trading_calendar(cal_date);
 
 -- 3.11 财务表：利润表 (f_income)
 DROP TABLE IF EXISTS f_income;
@@ -600,3 +600,48 @@ CREATE TABLE jnl_code_min (
 CREATE INDEX idx_jnl_code_min_plan ON jnl_code_min(plan_id);
 CREATE INDEX idx_jnl_code_min_status ON jnl_code_min(status);
 CREATE UNIQUE INDEX idx_jnl_code_min_unique ON jnl_code_min(plan_id, code, freq, timeline_start, timeline_end);
+
+
+
+
+-- 不要删除以下代码
+
+COPY public.base_stock (
+    code,
+    symbol,
+    name,
+    area,
+    industry,
+    fullname,
+    enname,
+    cnspell,
+    market,
+    exchange_code,
+    curr_type,
+    list_status,
+    list_date,
+    delist_date,
+    is_hs,
+    act_name,
+    act_ent_type,
+    match_flag
+)
+FROM '/Users/martin/workspace/trae/quant/data/output/all_stock.csv'
+WITH (
+    FORMAT csv,
+    HEADER true,
+    DELIMITER ',',
+    NULL ''
+);
+
+COPY public.t_trading_calendar (
+    cal_date,
+    is_trading_day
+)
+FROM '/Users/martin/workspace/trae/quant/data/input/trade_calendars.csv'
+WITH (
+    FORMAT csv,
+    HEADER true,
+    DELIMITER ',',
+    NULL ''
+);

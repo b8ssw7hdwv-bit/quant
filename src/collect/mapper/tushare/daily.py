@@ -17,7 +17,7 @@ class TushareDailyMapper(BaseMapper):
             return
         
         mapping = {
-            "ts_code": "code",
+            "ts_code": "stock_code",
             "trade_date": "trade_date",
             "open": "open_price",
             "high": "high_price",
