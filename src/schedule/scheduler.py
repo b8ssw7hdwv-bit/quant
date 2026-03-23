@@ -1,0 +1,130 @@
+"""调度器模块"""
+import logging
+from datetime import datetime
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
+from apscheduler.executors.pool import ThreadPoolExecutor
+from apscheduler.events import EVENT_JOB_EXECUTED, EVENT_JOB_ERROR
+
+logger = logging.getLogger(__name__)
+
+
+class Scheduler:
+    """调度器"""
+
+    def __init__(self, db_url: str = None):
+        from src.config import CONFIG
+        self.db_url = db_url or CONFIG.scheduler.db_url or CONFIG.database.url
+        self._scheduler = None
+        self._jobs = {}
+
+    def start(self):
+        """启动调度器"""
+        jobstores = {
+            'default': SQLAlchemyJobStore(url=self.db_url)
+        }
+        executors = {
+            'default': ThreadPoolExecutor(10)
+        }
+        job_defaults = {
+            'coalesce': False,
+            'max_instances': 1,
+            'misfire_grace_time': 60
+        }
+
+        self._scheduler = BackgroundScheduler(
+            jobstores=jobstores,
+            executors=executors,
+            job_defaults=job_defaults
+        )
+
+        self._scheduler.add_listener(
+            self._job_executed,
+            EVENT_JOB_EXECUTED | EVENT_JOB_ERROR
+        )
+
+        self._scheduler.start()
+        logger.info("Scheduler started")
+
+    def stop(self):
+        """停止调度器"""
+        if self._scheduler:
+            self._scheduler.shutdown()
+            logger.info("Scheduler stopped")
+
+    def add_job(self, job_id: str, func, trigger: str, **kwargs):
+        """添加任务"""
+        if not self._scheduler:
+            raise RuntimeError("Scheduler not started")
+
+        job = self._scheduler.add_job(
+            func,
+            trigger=trigger,
+            id=job_id,
+            replace_existing=True,
+            **kwargs
+        )
+        self._jobs[job_id] = job
+        logger.info(f"Job {job_id} added")
+        return job
+
+    def add_cron_job(self, job_id: str, func, hour: int = 16, minute: int = 0, **kwargs):
+        """添加定时任务（每天固定时间）"""
+        return self.add_job(
+            job_id,
+            func,
+            trigger='cron',
+            hour=hour,
+            minute=minute,
+            **kwargs
+        )
+
+    def add_interval_job(self, job_id: str, func, seconds: int = None, minutes: int = None, hours: int = None, **kwargs):
+        """添加间隔任务"""
+        return self.add_job(
+            job_id,
+            func,
+            trigger='interval',
+            seconds=seconds,
+            minutes=minutes,
+            hours=hours,
+            **kwargs
+        )
+
+    def remove_job(self, job_id: str):
+        """移除任务"""
+        if self._scheduler:
+            self._scheduler.remove_job(job_id)
+            self._jobs.pop(job_id, None)
+            logger.info(f"Job {job_id} removed")
+
+    def get_job(self, job_id: str):
+        """获取任务"""
+        return self._scheduler.get_job(job_id) if self._scheduler else None
+
+    def list_jobs(self):
+        """列出所有任务"""
+        return self._scheduler.get_jobs() if self._scheduler else []
+
+    def _job_executed(self, event):
+        """任务执行回调"""
+        if event.exception:
+            logger.error(f"Job {event.job_id} failed: {event.exception}")
+        else:
+            logger.info(f"Job {event.job_id} executed successfully")
+
+    def pause_job(self, job_id: str):
+        """暂停任务"""
+        if self._scheduler:
+            self._scheduler.pause_job(job_id)
+
+    def resume_job(self, job_id: str):
+        """恢复任务"""
+        if self._scheduler:
+            self._scheduler.resume_job(job_id)
+
+    def run_job(self, job_id: str):
+        """立即运行任务"""
+        job = self.get_job(job_id)
+        if job:
+            job.modify(next_run_time=datetime.now())
