@@ -5,113 +5,113 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.config import CONFIG
 from src.collect.collector import Collector
+from src.config import CONFIG
 from src.schedule.scheduler import Scheduler
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 
-def run_collect_job(task_name):
-    """执行采集任务的入口函数（设计文档 v2）"""
-    import os
-    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-    logger.info(f"Starting job: {task_name}")
-
-    from src.config import CONFIG
-    collect = None
-    for c in CONFIG.get_enabled_collects():
-        if c.name == task_name:
-            collect = c
-            break
-
-    if not collect:
-        logger.error(f"Task {task_name} not found in configs")
-        return
-
-    db_config = {
-        "host": CONFIG.database.host,
-        "port": CONFIG.database.port,
-        "database": CONFIG.database.database,
-        "user": CONFIG.database.user,
-        "password": CONFIG.database.password
-    }
-
-    collector = Collector({
-        "name": task_name,
+def build_collector_config(collect) -> dict:
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return {
+        "name": collect.name,
         "mode": collect.mode,
         "async_mode": collect.async_mode,
-        "work_dir": os.path.join(PROJECT_ROOT, CONFIG.work_dir),
+        "work_dir": os.path.join(project_root, CONFIG.work_dir),
         "poll_interval": collect.poll_interval,
+        "process_dir": os.path.join(project_root, collect.process_dir) if collect.process_dir else "",
+        "max_retries": collect.reader.retry_count if collect.reader else 3,
+        "thread_pool": {
+            "core_size": CONFIG.thread_pool.core_size,
+            "max_size": CONFIG.thread_pool.max_size,
+            "queue_capacity": CONFIG.thread_pool.queue_capacity,
+            "keep_alive": CONFIG.thread_pool.keep_alive,
+            "thread_name_prefix": CONFIG.thread_pool.thread_name_prefix,
+            "rejected_policy": CONFIG.thread_pool.rejected_policy,
+        },
         "strategy": collect.strategy,
-        "database": db_config,
+        "database": {
+            "host": CONFIG.database.host,
+            "port": CONFIG.database.port,
+            "database": CONFIG.database.database,
+            "user": CONFIG.database.user,
+            "password": CONFIG.database.password,
+        },
         "reader": {
             "source": collect.reader.source,
             "type": collect.reader.type,
+            "enable": collect.reader.enable,
             "mock_mode": collect.reader.mock_mode,
-            "mock_data_dir": os.path.join(PROJECT_ROOT, collect.reader.mock_data_dir),
+            "mock_data_dir": os.path.join(project_root, collect.reader.mock_data_dir),
             "interval": collect.reader.interval,
-            "config": collect.reader.config
+            "retry_count": collect.reader.retry_count,
+            "retry_delay": collect.reader.retry_delay,
+            "config": collect.reader.config,
+            **collect.reader.config,
         },
         "mapper": {
             "type": collect.mapper.type,
-            "enable": collect.mapper.enable
+            "enable": collect.mapper.enable,
+            "field_mapping": collect.mapper.field_mapping,
+            "type_converters": collect.mapper.type_converters,
+            "default_values": collect.mapper.default_values,
         },
         "writer": {
             "type": collect.writer.type,
-            "table_name": collect.writer.table_name
-        }
-    })
+            "table_name": collect.writer.table_name,
+            "batch_size": collect.writer.batch_size,
+        },
+    }
 
+
+def run_collect_job(task_name):
+    logger.info("Starting job: %s", task_name)
+    collect = CONFIG.get_collect(task_name)
+    if not collect:
+        logger.error("Task %s not found in configs", task_name)
+        return
+
+    collector = Collector(build_collector_config(collect))
     result = collector.execute(task_name)
-
-    logger.info(f"Job result: {result}")
-
-    if result.get("error"):
-        logger.error(f"Job {task_name} failed: {result.get('error')}")
-    else:
-        logger.info(f"Job {task_name} completed: {result.get('success', 0)} success, {result.get('failed', 0)} failed")
+    logger.info("Job %s result: %s", task_name, result)
 
 
 def main():
     logger.info("Initializing scheduler...")
-
-    from src.run_scheduler import run_collect_job
-
     scheduler = Scheduler()
     scheduler.start()
 
     enabled_collects = CONFIG.get_enabled_collects()
-    logger.info(f"Found {len(enabled_collects)} enabled tasks")
+    logger.info("Found %s enabled tasks", len(enabled_collects))
 
     for collect in enabled_collects:
+        if collect.once_on_startup:
+            run_collect_job(collect.name)
+
         if collect.cron:
             import re
-            m = re.match(r'(\d+)\s+(\d+)\s+\*\s+\*\s+\*', collect.cron)
-            if m:
-                minute, hour = int(m.group(1)), int(m.group(2))
+
+            match = re.match(r"(\d+)\s+(\d+)\s+\*\s+\*\s+\*", collect.cron)
+            if match:
+                minute, hour = int(match.group(1)), int(match.group(2))
                 scheduler.add_cron_job(
                     collect.name,
                     run_collect_job,
                     args=(collect.name,),
                     hour=hour,
-                    minute=minute
+                    minute=minute,
                 )
-                logger.info(f"Added cron job: {collect.name} at {hour:02d}:{minute:02d}")
+                logger.info("Added cron job: %s at %02d:%02d", collect.name, hour, minute)
 
-    logger.info(f"Scheduler started with {len(enabled_collects)} jobs")
+    logger.info("Scheduler started with %s active jobs", len(scheduler.list_jobs()))
 
     try:
         import time
+
         while True:
             time.sleep(60)
-            jobs = scheduler.list_jobs()
-            logger.info(f"Active jobs: {len(jobs)}")
     except KeyboardInterrupt:
         logger.info("Shutting down scheduler...")
         scheduler.stop()

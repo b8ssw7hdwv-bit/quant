@@ -20,16 +20,18 @@ class Scheduler:
 
     def start(self):
         """启动调度器"""
+        from src.config import CONFIG
+
         jobstores = {
             'default': SQLAlchemyJobStore(url=self.db_url)
         }
         executors = {
-            'default': ThreadPoolExecutor(10)
+            'default': ThreadPoolExecutor(CONFIG.thread_pool.max_size)
         }
         job_defaults = {
             'coalesce': False,
-            'max_instances': 1,
-            'misfire_grace_time': 60
+            'max_instances': CONFIG.scheduler.max_instances,
+            'misfire_grace_time': CONFIG.scheduler.misfire_grace_time
         }
 
         self._scheduler = BackgroundScheduler(

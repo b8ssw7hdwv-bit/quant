@@ -1,133 +1,304 @@
 # 量化平台采集模块配置文件
+# 
+# 支持的环境变量语法：
+# - ${VAR}: 直接替换，如果未设置则抛出异常
+# - ${VAR:-default}: 如果未设置则使用默认值
+# 示例：${DB_PASSWORD:-secret123}
 
+# ============================================================================
 # 数据库配置
+# ============================================================================
 database:
-  host: "localhost"
+  host: "${DB_HOST:-localhost}"
   port: 5432
-  database: "quant"
-  user: "martin"
-  password: "passw0rd"
+  database: "${DB_NAME:-quant}"
+  user: "${DB_USER:-martin}"
+  password: "${DB_PASSWORD:-passw0rd}"  # 建议从环境变量读取
+  
+  # 连接池配置
+  pool_min: 2
+  pool_max: 20
 
+# ============================================================================
 # 调度器配置
+# ============================================================================
 scheduler:
-  db_url: "postgresql://martin:passw0rd@localhost:5432/quant"
-  max_instances: 1
-  misfire_grace_time: 60
+  db_url: "${SCHEDULER_DB_URL:-postgresql://martin:passw0rd@localhost:5432/quant}"
+  max_instances: 3  # 允许最多 3 个任务并发执行
+  misfire_grace_time: 120  # 任务错过执行时间后的容忍时间（秒）
 
-# 采集任务配置
-collect: # collect模块配置根
-  work_dir: "work" # 工作根目录
-  thread_pool: # 线程池配置，异步模式必须配置
-    core_size: 10
-    max_size: 50
+# ============================================================================
+# 采集模块配置
+# ============================================================================
+collect:
+  # 工作根目录
+  work_dir: "work"
+  
+  # 全局线程池配置（异步模式使用）
+  thread_pool:
+    core_size: 5
+    max_size: 20
     queue_capacity: 100
-    keep_alive: 300 #单位秒
+    keep_alive: 300  # 秒
     thread_name_prefix: "collect-"
-    rejected_policy: "caller_runs/blocking" # 退化为同步/阻塞，默认caller_runs
+    rejected_policy: "caller_runs"  # caller_runs / blocking
+  
+  # 全局重试配置（可被任务级配置覆盖）
+  retry:
+    max_retries: 3
+    delay: 1.0
+    backoff_factor: 2.0  # 每次重试间隔倍数
+    max_delay: 60.0  # 最大重试间隔（秒）
+  
+  # 全局流控配置（可被任务级配置覆盖）
+  rate_limit:
+    mode: "fixed_interval"  # fixed_interval / sliding_window
+    interval: 0.5  # fixed_interval 模式：每次请求间隔（秒）
+    # sliding_window 模式配置：
+    # window_size: 60  # 滑动窗口大小（秒）
+    # max_requests: 100  # 窗口内最大请求数
+  
+  # ========================================================================
+  # 采集任务列表
+  # ========================================================================
   collects:
-    - name: "股票历史日K时间线追溯_今年"
-      concurrent: false # 默认false
-      mode: "sync" # 默认sync
-      once_on_startup: true # schedule启动后仅执行一次
-      enabled: true # 默认true
+    # --------------------------------------------------------------------
+    # 任务 1: 股票历史日 K 时间线追溯（今年）
+    # --------------------------------------------------------------------
+    - name: "股票历史日 K 时间线追溯_今年"
+      concurrent: false  # 是否允许并发
+      mode: "sync"  # sync / async
+      once_on_startup: true  # 调度器启动后仅执行一次
+      enabled: true
+      poll_interval: 5  # 异步模式下轮询间隔（秒）
+      
+      # 采集策略
       strategy:
-        business_type: 行情 # 行情/估值/利润/资产负债/现金流量/经营/成长/杜邦/业绩预报/业绩快报。默认行情
-        # ==============================================================================================================
-        # 这是一个可复用的日期匹配逻辑（其他模块可能也会用到），支持如下模式解析 ：
-        #  - ~20260318（从这一天起向前追溯）
-        #  - 20260101~（向后追溯）
-        #  - 20150101~20251231（区间追溯）
-        #  - 20150612（固定日，仅一次）
-        #  - today/toweek/tomonth/toquarter/toyear（周期关键字：今天/本周/本月/本季度/今年）
-        #    - 周期关键字支持通过操作符： +/- 连接一个数字(天数)，在操作符左边表示取本周期第一天，在操作符右边表示取本周期最后一天，如：toyear~today-1 从今年第一天按日向后追溯至昨天
-        #  - 默认today
-        # ==============================================================================================================
+        business_type: "行情"  # 行情/估值/利润/资产负债/现金流量/经营/成长/杜邦/业绩预报/业绩快报
+        matching: "timeline"  # timeline（按时间线） / code（按代码）
+        
+        # 日期模式（支持多种语法）：
+        # - ~20260318: 从这一天起向前追溯
+        # - 20260101~: 从这一天起向后追溯
+        # - 20150101~20251231: 区间追溯
+        # - 20150612: 固定日期（仅一次）
+        # - today/toweek/tomonth/toquarter/toyear: 周期关键字
+        # - toyear~today-1: 从今年第一天按日向后追溯至昨天
         trade_date_pattern: "toyear~today-1"
-        # ==============================================================================================================
-        # 这是一个可复用的股票代码匹配逻辑（其他模块可能也会用到），支持如下模式解析 ：
-        #  - 600000.SH（特定股票）
-        #  - *（匹配所有）
-        #  - *.SH/*.SZ（沪市/深市）
-        #  - 60*/00*/30*/68*/92*
-        #  - 默认 *
-        # ==============================================================================================================
-        code_pattern: "*" # 默认*
-        # ==============================================================================================================
-        # 匹配策略，支持按 timeline(时间线)/code（编码）追溯：
-        #  - timeline：如果选择时间线追溯，会忽略其他pattern匹配规则，仅解析trade_date_pattern匹配的时间线进行全量采集
-        #  - code：如果选择编码追溯，trade_date_pattern的时间区间必须限制在10年内
-        # 默认 code
-        # ==============================================================================================================
-        matching: timeline
-        # ==============================================================================================================
-        # 时间线切片策略：1m/5m/15m/30m/60m/120m/day/week/month/quarter/year
-        # 默认 day
-        # ==============================================================================================================
+        
+        # 股票代码模式：
+        # - *: 匹配所有
+        # - 600000.SH: 特定股票
+        # - *.SH/*.SZ: 沪市/深市
+        # - 60*/00*/30*/68*/92*: 通配符
+        code_pattern: "*"  # timeline 模式下此配置被忽略
+        
+        # 时间线切片策略：
+        # 1m/5m/15m/30m/60m/120m/day/week/month/quarter/year
         timeline_cut: day
+      
+      # Reader 配置
       reader:
-        source: "tushare" # 必填（tushare/baostock），找不到直接报错
-        enable: true # 默认true
-        type: "daily_stock" # 必填
-        interval: 10 # 单位秒，数据源限流
-        mock_mode: true # 调试阶段以本地事先保存好的文件触发
-        mock_data_dir: "data/input/daily/bs"
+        source: "tushare"  # tushare / baostock
+        type: "daily_stock"
+        enable: true
+        interval: 0.5  # 请求间隔（秒），数据源限流
+        
+        # 任务级重试配置（覆盖全局）
+        retry:
+          max_retries: 5
+          delay: 2.0
+        
+        # 任务级流控配置（覆盖全局）
+        rate_limit:
+          mode: "fixed_interval"
+          interval: 0.5
+        
+        # Mock 模式（调试用）
+        mock_mode: true
+        mock_data_dir: "data/input/daily/tushare"
+      
+      # Mapper 配置
       mapper:
-        type: "tushare_daily" # 必填，找不到直接报错
-        enable: true # 默认true,false时mapper writer均不工作
+        type: "tushare_daily"
+        enable: true
+        # 可配置自定义字段映射
+        # field_mappings:
+        #   - source: "ts_code"
+        #     target: "stock_code"
+        #     required: true
+      
+      # Writer 配置
       writer:
-        type: "pg/daily_stock" # 必填，找不到直接报错
-    - name: "股票今日"
+        type: "pg/daily_stock"
+        enable: true
+        write_mode: "upsert"  # insert / upsert / replace
+        batch_size: 1000
+        use_copy: true  # 使用 COPY 命令（高性能）
+        # UPSERT 配置
+        # conflict_columns: ["trade_date", "stock_code"]
+        # update_columns: ["open_price", "high_price", "low_price", "close_price"]
+    
+    # --------------------------------------------------------------------
+    # 任务 2: 股票今日日线（定时任务）
+    # --------------------------------------------------------------------
+    - name: "股票今日日线"
       concurrent: true
-      cron: "0 17 * * *" # 与once_on_startup 必须至少配置一个
+      mode: "sync"
+      cron: "0 17 * * *"  # 每天 17:00 执行（A 股收盘后）
+      enabled: true
+      
       strategy:
-        matching: timeline
+        business_type: "行情"
+        matching: "timeline"
+        trade_date_pattern: "today"
+        timeline_cut: day
+      
       reader:
         source: "tushare"
         type: "daily_stock"
         mock_mode: true
-        mock_data_dir: "data/input/daily/bs"
+        mock_data_dir: "data/input/daily/tushare"
+        interval: 0.5
+      
       mapper:
         type: "tushare_daily"
+      
       writer:
         type: "pg/daily_stock"
-    - name: "指数历史日K代码_2015-firstrun"
-      mode: "async"
-      async_mode: "thread_pool" # 默认thread_pool (可选daemon)
+        write_mode: "upsert"
+    
+    # --------------------------------------------------------------------
+    # 任务 3: 指数历史日 K 代码追溯（2015 年至今）
+    # --------------------------------------------------------------------
+    - name: "指数历史日 K 代码追溯_2015-firstrun"
+      mode: "async"  # 异步模式
+      async_mode: "thread_pool"  # thread_pool / daemon
       once_on_startup: true
       enabled: true
+      
       strategy:
-        trade_date_pattern: 20150101~today-1 # 2015年1月1日至昨天
+        business_type: "行情"
+        matching: "code"  # 按代码追溯
+        trade_date_pattern: "20150101~today-1"  # 2015 年 1 月 1 日至昨天
+        timeline_cut: day
+        code_pattern: "*.SH"  # 沪市指数
+      
       reader:
         source: "baostock"
         type: "daily_index"
-        interval: 10 # 单位秒，数据源限流
+        interval: 1.0  # Baostock 限流较严格
         mock_mode: true
-        mock_data_dir: "data/input/daily/bs"
+        mock_data_dir: "data/input/daily/baostock"
+        
+        # 重试配置
+        retry:
+          max_retries: 5
+          delay: 5.0
+          backoff_factor: 2.0
+      
       mapper:
         type: "baostock_daily"
+      
       writer:
         type: "pg/daily_index"
-    - name: "指数今日"
+        write_mode: "upsert"
+        conflict_columns: ["trade_date", "index_code"]
+    
+    # --------------------------------------------------------------------
+    # 任务 4: 指数今日日线（定时任务）
+    # --------------------------------------------------------------------
+    - name: "指数今日日线"
       mode: "sync"
       cron: "0 17 * * *"
       enabled: true
+      
       strategy:
+        business_type: "行情"
+        matching: "timeline"
+        trade_date_pattern: "today"
+        timeline_cut: day
+      
       reader:
         source: "baostock"
         type: "daily_index"
         mock_mode: true
-        mock_data_dir: "data/input/daily/bs"
+        mock_data_dir: "data/input/daily/baostock"
+      
       mapper:
         type: "baostock_daily"
+      
       writer:
         type: "pg/daily_index"
+    
+    # --------------------------------------------------------------------
+    # 任务 5: 异常日线文件修复（守护进程模式）
+    # --------------------------------------------------------------------
     - name: "异常日线文件修复"
       mode: "async"
-      async_mode: "daemon"
-      cron: "0 18 * * *"
+      async_mode: "daemon"  # 守护进程模式
+      cron: "0 18 * * *"  # 每天 18:00 执行
       enabled: true
       process_dir: "process_error/baostock_daily"
+      
+      # daemon 模式下，Reader 不执行，只处理已保存的 CSV 文件
+      reader:
+        source: "baostock"
+        type: "daily_stock"
+        enable: false  # daemon 模式 Reader 不工作
+      
       mapper:
         type: "baostock_daily"
+      
       writer:
         type: "pg/daily_stock"
+        write_mode: "upsert"
+    
+    # --------------------------------------------------------------------
+    # 任务 6: 财务指标采集（代码模式）
+    # --------------------------------------------------------------------
+    - name: "财务指标_全部股票_季度"
+      mode: "async"
+      async_mode: "thread_pool"
+      once_on_startup: true
+      enabled: false  # 暂时禁用
+      
+      strategy:
+        business_type: "财务指标"
+        matching: "code"
+        code_pattern: "*"
+        trade_date_pattern: "toyear~today-1"
+        timeline_cut: quarter
+      
+      reader:
+        source: "tushare"
+        type: "fina_indicator"
+        interval: 0.2
+      
+      mapper:
+        type: "tushare_fina"
+      
+      writer:
+        type: "pg/fina_indicator"
+        write_mode: "upsert"
+        conflict_columns: ["stock_code", "end_date"]
+
+# ============================================================================
+# 全局重试配置（可被任务级覆盖）
+# ============================================================================
+retry:
+  max_retries: 3
+  delay: 1.0
+  backoff_factor: 2.0
+  max_delay: 60.0
+
+# ============================================================================
+# 全局流控配置（可被任务级覆盖）
+# ============================================================================
+rate_limit:
+  mode: "fixed_interval"
+  interval: 0.5
+  # sliding_window 模式示例：
+  # mode: "sliding_window"
+  # window_size: 60
+  # max_requests: 100

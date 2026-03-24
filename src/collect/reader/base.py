@@ -1,9 +1,63 @@
 """Reader基类"""
 import os
-import pandas as pd
+import threading
+import time
 from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import Callable
+
+import pandas as pd
 
 from ..context import ExecutionContext
+
+
+@dataclass
+class RetryConfig:
+    delay: float = 1.0
+    backoff_factor: float = 2.0
+    max_delay: float | None = None
+    retryable_exceptions: list[type[Exception]] = field(default_factory=list)
+
+    def get_delay(self, attempt: int) -> float:
+        delay = self.delay * (self.backoff_factor ** attempt)
+        if self.max_delay is not None:
+            return min(delay, self.max_delay)
+        return delay
+
+    def is_retryable(self, exc: Exception) -> bool:
+        if not self.retryable_exceptions:
+            return True
+        return any(isinstance(exc, exc_type) for exc_type in self.retryable_exceptions)
+
+
+class RateLimiter:
+    def __init__(self, mode: str = "fixed_interval", interval: float = 0.0, window_size: float = 1.0, max_requests: int = 1):
+        self.mode = mode
+        self.interval = interval
+        self.window_size = window_size
+        self.max_requests = max_requests
+        self._last_request_at = 0.0
+        self._request_times: list[float] = []
+        self._lock = threading.Lock()
+
+    def wait_if_needed(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            if self.mode == "fixed_interval":
+                elapsed = now - self._last_request_at
+                wait_seconds = max(0.0, self.interval - elapsed)
+                if wait_seconds > 0:
+                    time.sleep(wait_seconds)
+                self._last_request_at = time.monotonic()
+                return
+
+            self._request_times = [ts for ts in self._request_times if now - ts < self.window_size]
+            if len(self._request_times) >= self.max_requests:
+                sleep_seconds = self.window_size - (now - self._request_times[0])
+                if sleep_seconds > 0:
+                    time.sleep(sleep_seconds)
+            self._request_times = [ts for ts in self._request_times if time.monotonic() - ts < self.window_size]
+            self._request_times.append(time.monotonic())
 
 
 class BaseReader(ABC):
@@ -15,74 +69,75 @@ class BaseReader(ABC):
         self.config = config
         self.mock_mode = config.get("mock_mode", False)
         self.mock_data_dir = config.get("mock_data_dir", "data/input/daily")
+        self.interval = config.get("interval", 0)
+        self.retry_count = config.get("retry_count", config.get("max_retries", 3))
+        self.retry_delay = config.get("retry_delay", 1.0)
+        self._last_request_at = 0.0
+        self._rate_lock = threading.Lock()
 
     @abstractmethod
     def read(self, exec_ctx: ExecutionContext) -> None:
-        """
-        读取数据 - 由 Collector 调用
-
-        内部逻辑：
-        1. 调用 exec_ctx.begin_step() 获取下一个待处理步骤
-        2. 根据步骤信息构造请求参数
-        3. 调用远程数据源获取数据
-        4. 通过 ReaderStepContext 设置数据
-
-        所有信息交互通过 context 完成，无返回值
-
-        Args:
-            exec_ctx: ExecutionContext
-        """
         pass
 
-    def _read_from_mock(self, params: dict, plan_info, date_key: str = 'date') -> pd.DataFrame:
-        """
-        从配置的 mock 目录读取文件
-        
-        Args:
-            params: 请求参数
-            plan_info: 计划信息
-            date_key: 日期参数的键名，默认为 'date'（Baostock 使用 'date'，Tushare 使用 'trade_date'）
-            
-        Returns:
-            pd.DataFrame: 读取的数据
-        """
+    def _read_from_mock(self, params: dict, plan_info, date_key: str = "date") -> pd.DataFrame:
         mock_dir = self.mock_data_dir
-        
         if not os.path.exists(mock_dir):
             raise FileNotFoundError(f"Mock directory not found: {mock_dir}")
-        
+
         if os.path.isfile(mock_dir):
             return pd.read_csv(mock_dir)
-        
-        # 构建预期的文件名：$business_type_$matching_$timeline_cut.csv
+
         business_type = plan_info.business_type
         matching = plan_info.matching_strategy
         timeline_cut = plan_info.timeline_cut_strategy
-        
-        # 对于 timeline 策略，添加日期
-        if matching == 'timeline' and date_key in params:
-            date_str = params[date_key].replace('-', '') if isinstance(params[date_key], str) else str(params[date_key])
+
+        if matching == "timeline" and date_key in params:
+            date_str = params[date_key].replace("-", "") if isinstance(params[date_key], str) else str(params[date_key])
             expected_filename = f"{business_type}_{matching}_{timeline_cut}_{date_str}.csv"
-        # 对于 code 策略，添加代码
-        elif matching == 'code' and 'code' in params:
-            code = params['code']
-            expected_filename = f"{business_type}_{matching}_{timeline_cut}_{code}.csv"
+        elif matching == "code" and "code" in params:
+            expected_filename = f"{business_type}_{matching}_{timeline_cut}_{params['code']}.csv"
         else:
             expected_filename = f"{business_type}_{matching}_{timeline_cut}.csv"
-        
+
         expected_file_path = os.path.join(mock_dir, expected_filename)
-        
-        # 检查预期文件是否存在
         if os.path.exists(expected_file_path):
             return pd.read_csv(expected_file_path)
-        
-        # 如果预期文件不存在，尝试读取目录中的第一个 CSV 文件
-        csv_files = [f for f in os.listdir(mock_dir) if f.endswith('.csv')]
+
+        csv_files = sorted(f for f in os.listdir(mock_dir) if f.endswith(".csv"))
         if csv_files:
-            file_path = os.path.join(mock_dir, csv_files[0])
-            return pd.read_csv(file_path)
-        
+            return pd.read_csv(os.path.join(mock_dir, csv_files[0]))
         return pd.DataFrame()
+
+    def _call_with_retry(self, func: Callable[[], pd.DataFrame]) -> pd.DataFrame:
+        last_error = None
+        for attempt in range(1, self.retry_count + 1):
+            try:
+                self._respect_rate_limit()
+                return func()
+            except Exception as exc:
+                last_error = exc
+                if attempt >= self.retry_count:
+                    break
+                time.sleep(self.retry_delay * attempt)
+        raise last_error
+
+    def _finalize_read(self, exec_ctx: ExecutionContext, reader_step_ctx, df: pd.DataFrame) -> None:
+        if getattr(exec_ctx, "mode", None) == "async":
+            csv_path = exec_ctx.persist_current_step_dataframe(df, mapped=False)
+            reader_step_ctx.ready(len(df), csv_path)
+        else:
+            reader_step_ctx.ready(len(df), df)
+
+    def _respect_rate_limit(self) -> None:
+        if self.interval <= 0:
+            return
+        with self._rate_lock:
+            now = time.monotonic()
+            elapsed = now - self._last_request_at
+            wait_seconds = max(0.0, self.interval - elapsed)
+            if wait_seconds > 0:
+                time.sleep(wait_seconds)
+            self._last_request_at = time.monotonic()
 
 
 class ReaderFactory:
@@ -95,13 +150,15 @@ class ReaderFactory:
         cls._readers[source] = reader_class
 
     @classmethod
-    def get(cls, source: str, reader_type: str, config: dict) -> 'BaseReader':
+    def get(cls, source: str, reader_type: str, config: dict) -> "BaseReader":
         if source not in cls._readers:
             if source == "baostock":
                 from .baostock.reader import BaostockReader
+
                 cls._readers[source] = BaostockReader
             elif source == "tushare":
                 from .tushare.reader import TushareReader
+
                 cls._readers[source] = TushareReader
             else:
                 raise ValueError(f"Unknown reader source: {source}")

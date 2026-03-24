@@ -1,7 +1,7 @@
 """Tushare Reader实现"""
-import tushare as ts
 import pandas as pd
-import os
+import tushare as ts
+
 from ..base import BaseReader
 from ...context import ExecutionContext
 
@@ -14,66 +14,53 @@ class TushareReader(BaseReader):
     def __init__(self, source: str, reader_type: str, config: dict):
         super().__init__(source, reader_type, config)
         if not self.mock_mode and not TushareReader._initialized:
-            token = config.get("token")
+            token = config.get("token") or config.get("config", {}).get("token")
             if token:
                 ts.set_token(token)
             TushareReader._initialized = True
 
     def read(self, exec_ctx: ExecutionContext) -> None:
-        """读取数据"""
         reader_step_ctx = exec_ctx.begin_step()
-        
         if reader_step_ctx is None:
             return
-        
+
         step_info = reader_step_ctx.get_step_info()
         params = self._build_params(step_info)
-        
-        if self.mock_mode:
-            plan_info = exec_ctx.get_plan()
-            df = self._read_from_mock(params, plan_info)
-        else:
-            if self.reader_type == "daily_stock":
-                df = self.read_daily_stock(params)
-            elif self.reader_type == "daily_index":
-                df = self.read_daily_index(params)
+
+        try:
+            if self.mock_mode:
+                df = self._read_from_mock(params, exec_ctx.get_plan(), date_key="trade_date")
             else:
-                df = pd.DataFrame()
-        
-        reader_step_ctx.set_data_frame(df)
-        reader_step_ctx.ready(len(df))
-    
+                df = self._call_with_retry(lambda: self._read_remote(params))
+            self._finalize_read(exec_ctx, reader_step_ctx, df)
+        except Exception as exc:
+            reader_step_ctx.fail(str(exc))
+            raise
+
     def _build_params(self, step_info) -> dict:
-        """从步骤信息构建请求参数"""
         params = {}
-        
         if step_info.code:
-            params['code'] = step_info.code
-        
+            params["code"] = step_info.code
         if step_info.period:
-            params['period'] = step_info.period
-        
+            params["period"] = step_info.period
         if step_info.freq:
-            params['freq'] = step_info.freq
-        
+            params["freq"] = step_info.freq
         if step_info.timeline_date:
-            params['trade_date'] = step_info.timeline_date.strftime('%Y%m%d') if hasattr(step_info.timeline_date, 'strftime') else str(step_info.timeline_date).replace('-', '')
-        
+            params["trade_date"] = step_info.timeline_date.strftime("%Y%m%d")
         if step_info.timeline_start:
-            params['start_date'] = step_info.timeline_start.strftime('%Y%m%d') if hasattr(step_info.timeline_start, 'strftime') else str(step_info.timeline_start).replace('-', '')
-        
+            params["start_date"] = step_info.timeline_start.strftime("%Y%m%d")
         if step_info.timeline_end:
-            params['end_date'] = step_info.timeline_end.strftime('%Y%m%d') if hasattr(step_info.timeline_end, 'strftime') else str(step_info.timeline_end).replace('-', '')
-        
+            params["end_date"] = step_info.timeline_end.strftime("%Y%m%d")
         return params
 
-    def _read_from_mock(self, params: dict, plan_info) -> pd.DataFrame:
-        """从配置的 mock 目录读取文件"""
-        # 调用基类的 _read_from_mock 方法，Tushare 使用 'trade_date' 作为日期参数的键名
-        return super()._read_from_mock(params, plan_info, date_key='trade_date')
+    def _read_remote(self, params: dict) -> pd.DataFrame:
+        if self.reader_type == "daily_stock":
+            return self.read_daily_stock(params)
+        if self.reader_type == "daily_index":
+            return self.read_daily_index(params)
+        return pd.DataFrame()
 
     def read_daily_stock(self, params: dict) -> pd.DataFrame:
-        """读取日线股票"""
         pro = ts.pro_api()
         trade_date = params.get("trade_date")
         ts_code = params.get("code")
@@ -82,16 +69,11 @@ class TushareReader(BaseReader):
 
         if trade_date:
             return pro.daily(trade_date=trade_date)
-        elif ts_code:
+        if ts_code:
             return pro.daily(ts_code=ts_code, start_date=start_date, end_date=end_date)
-        
         return pd.DataFrame()
 
     def read_daily_index(self, params: dict) -> pd.DataFrame:
-        """读取日线指数"""
         pro = ts.pro_api()
         ts_code = params.get("code", "000001.SH")
-        start_date = params.get("start_date")
-        end_date = params.get("end_date")
-        
-        return pro.index_daily(ts_code=ts_code, start_date=start_date, end_date=end_date)
+        return pro.index_daily(ts_code=ts_code, start_date=params.get("start_date"), end_date=params.get("end_date"))
