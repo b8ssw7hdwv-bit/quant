@@ -43,6 +43,11 @@ class WriterFactory:
             source = writer_type
             writer_subtype = config.get("type", "")
 
+        # 对于指数数据，使用专门的IndexWriter
+        if source == "pg" and writer_subtype == "daily_index":
+            from .daily.index_writer import IndexWriter
+            return IndexWriter(source, writer_subtype, config)
+        
         if source not in cls._sources:
             if source == "pg" or source == "postgresql":
                 from .pg.pg_writer import PostgresWriter

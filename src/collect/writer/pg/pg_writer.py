@@ -37,6 +37,8 @@ class PostgresWriter(BaseWriter):
             writer_step_ctx.ready(0)
             return
 
+
+
         columns = df.columns.tolist()
         table = self.table_name
         

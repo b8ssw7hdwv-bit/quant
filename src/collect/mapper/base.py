@@ -42,8 +42,12 @@ class MapperFactory:
 
         if mapper_type not in cls._mappers:
             if "baostock" in mapper_type:
-                from .baostock.daily import BaostockDailyMapper
-                cls._mappers[mapper_type] = BaostockDailyMapper
+                if "index" in mapper_type:
+                    from .baostock.index import BaostockIndexMapper
+                    cls._mappers[mapper_type] = BaostockIndexMapper
+                else:
+                    from .baostock.daily import BaostockDailyMapper
+                    cls._mappers[mapper_type] = BaostockDailyMapper
             elif "tushare" in mapper_type:
                 from .tushare.daily import TushareDailyMapper
                 cls._mappers[mapper_type] = TushareDailyMapper

@@ -63,6 +63,10 @@ class BaseReader(ABC):
         if matching == 'timeline' and date_key in params:
             date_str = params[date_key].replace('-', '') if isinstance(params[date_key], str) else str(params[date_key])
             expected_filename = f"{business_type}_{matching}_{timeline_cut}_{date_str}.csv"
+        # 对于 code 策略，添加代码
+        elif matching == 'code' and 'code' in params:
+            code = params['code']
+            expected_filename = f"{business_type}_{matching}_{timeline_cut}_{code}.csv"
         else:
             expected_filename = f"{business_type}_{matching}_{timeline_cut}.csv"
         

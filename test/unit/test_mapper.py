@@ -228,7 +228,7 @@ class TestTushareDailyMapper:
         mapper.map(mock_ctx, mock_mapper_ctx)
         
         called_df = mock_mapper_ctx.set_mapped_data_frame.call_args[0][0]
-        assert "code" in called_df.columns
+        assert "stock_code" in called_df.columns
         assert "open_price" in called_df.columns
 
     def test_map_volume_conversion(self, mapper, sample_input_df, mock_exec_ctx):

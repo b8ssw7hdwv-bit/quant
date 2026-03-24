@@ -1,4 +1,4 @@
-"""PostgreSQL Writer"""
-from .pg_writer import PostgresWriter
+"""Daily Writer模块"""
+from .index_writer import IndexWriter
 
-__all__ = ["PostgresWriter"]
+__all__ = ["IndexWriter"]

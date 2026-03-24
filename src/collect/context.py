@@ -88,6 +88,10 @@ class _InternalStepContext:
         raise ValueError("No data available")
 
     def set_mapped_data_frame(self, df: pd.DataFrame) -> None:
+        # 添加 jnl_plan_id 和 jnl_step_id 字段
+        if not df.empty:
+            df['jnl_plan_id'] = self._step_info.plan_id
+            df['jnl_step_id'] = self._step_info.id
         self._mapped_data_frame = df
 
     def get_mapped_data_frame(self) -> pd.DataFrame:

@@ -283,6 +283,8 @@ CREATE TABLE t_daily_bar (
     is_st BOOLEAN DEFAULT FALSE,
     is_suspended BOOLEAN DEFAULT FALSE,
     data_source VARCHAR(20) NOT NULL,
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
     PRIMARY KEY (trade_date, stock_code)
 );
@@ -308,6 +310,8 @@ CREATE TABLE t_daily_index (
     is_st BOOLEAN DEFAULT FALSE,
     is_suspended BOOLEAN DEFAULT FALSE,
     data_source VARCHAR(20) NOT NULL,
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
     PRIMARY KEY (trade_date, index_code)
 );
@@ -337,6 +341,8 @@ CREATE TABLE t_daily_indicator (
     total_mv DECIMAL(20, 2),
     circ_mv DECIMAL(20, 2),
     data_source VARCHAR(20) NOT NULL,
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
     PRIMARY KEY (trade_date, stock_code)
 );
@@ -351,6 +357,8 @@ CREATE TABLE t_adj_factor (
     adj_factor DECIMAL(18, 8),
     adj_type CHAR(1) NOT NULL,
     data_source VARCHAR(20) NOT NULL,
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
     PRIMARY KEY (trade_date, stock_code, adj_type)
 );
@@ -365,8 +373,10 @@ CREATE TABLE t_trading_calendar (
     is_weekend BOOLEAN DEFAULT FALSE,
     is_holiday BOOLEAN DEFAULT FALSE,
     holiday_name VARCHAR(100),
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
-    PRIMARY KEY (cal_date, exchange_code)
+    PRIMARY KEY (cal_date)
 );
 
 CREATE INDEX idx_trading_calendar ON t_trading_calendar(cal_date);
@@ -397,6 +407,8 @@ CREATE TABLE f_income (
     operating_income DECIMAL(20, 2),
     net_income DECIMAL(20, 2),
     data_source VARCHAR(20) NOT NULL,
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(stock_code, end_date, report_type)
 );
@@ -428,6 +440,8 @@ CREATE TABLE f_balance_sheet (
     long_term_loan DECIMAL(20, 2),
     bonds_payable DECIMAL(20, 2),
     data_source VARCHAR(20) NOT NULL,
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(stock_code, end_date, report_type)
 );
@@ -452,6 +466,8 @@ CREATE TABLE f_cashflow (
     net_cashflow DECIMAL(20, 2),
     net_cashflow_yoy DECIMAL(15, 4),
     data_source VARCHAR(20) NOT NULL,
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(stock_code, end_date, report_type)
 );
@@ -480,6 +496,8 @@ CREATE TABLE f_fina_indicator (
     debt_to_equit DECIMAL(15, 4),
     interest_cover DECIMAL(15, 4),
     data_source VARCHAR(20) NOT NULL,
+    jnl_plan_id INTEGER,
+    jnl_step_id INTEGER,
     created_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(stock_code, end_date)
 );
@@ -600,48 +618,3 @@ CREATE TABLE jnl_code_min (
 CREATE INDEX idx_jnl_code_min_plan ON jnl_code_min(plan_id);
 CREATE INDEX idx_jnl_code_min_status ON jnl_code_min(status);
 CREATE UNIQUE INDEX idx_jnl_code_min_unique ON jnl_code_min(plan_id, code, freq, timeline_start, timeline_end);
-
-
-
-
--- 不要删除以下代码
-
-COPY public.base_stock (
-    code,
-    symbol,
-    name,
-    area,
-    industry,
-    fullname,
-    enname,
-    cnspell,
-    market,
-    exchange_code,
-    curr_type,
-    list_status,
-    list_date,
-    delist_date,
-    is_hs,
-    act_name,
-    act_ent_type,
-    match_flag
-)
-FROM '/Users/martin/workspace/trae/quant/data/output/all_stock.csv'
-WITH (
-    FORMAT csv,
-    HEADER true,
-    DELIMITER ',',
-    NULL ''
-);
-
-COPY public.t_trading_calendar (
-    cal_date,
-    is_trading_day
-)
-FROM '/Users/martin/workspace/trae/quant/data/input/trade_calendars.csv'
-WITH (
-    FORMAT csv,
-    HEADER true,
-    DELIMITER ',',
-    NULL ''
-);

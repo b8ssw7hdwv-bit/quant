@@ -117,12 +117,18 @@ class TestIntegration:
         mock_data_dir = collector_with_enabled_components.reader.mock_data_dir
         if not os.path.exists(mock_data_dir):
             os.makedirs(mock_data_dir)
-            # 创建一个简单的 mock CSV 文件
-            mock_file_path = os.path.join(mock_data_dir, "行情_timeline_day_20250318.csv")
-            with open(mock_file_path, 'w') as f:
-                f.write("trade_date,ts_code,open,high,low,close,pre_close,change,pct_chg,vol,amount\n")
-                f.write("20250318,600000.SH,10.0,10.5,9.5,10.2,10.0,0.2,2.0,1000000,10200000\n")
+            # 创建 mock CSV 文件
+            for date in ["20250318", "20250319"]:
+                mock_file_path = os.path.join(mock_data_dir, f"行情_timeline_day_{date}.csv")
+                with open(mock_file_path, 'w') as f:
+                    f.write("trade_date,ts_code,open,high,low,close,pre_close,change,pct_chg,vol,amount\n")
+                    f.write(f"{date},600000.SH,10.0,10.5,9.5,10.2,10.0,0.2,2.0,1000000,10200000\n")
+                    f.write(f"{date},000001.SZ,20.0,20.5,19.5,20.2,20.0,0.2,1.0,2000000,40400000\n")
 
+        # 执行前先清理测试数据
+        self._cleanup_test_data(collector_with_enabled_components)
+
+        # 执行 collector
         result = collector_with_enabled_components.execute()
 
         # 验证返回结果
@@ -131,9 +137,66 @@ class TestIntegration:
         assert "total" in result
 
         # 检查是否执行成功
-        assert result["success"] >= 0
-        assert result["failed"] >= 0
-        assert result["total"] >= 0
+        assert result["success"] > 0
+        assert result["failed"] == 0
+        assert result["total"] > 0
+
+        # 检查数据库状态
+        self._check_database_status(collector_with_enabled_components)
+
+    def _cleanup_test_data(self, collector):
+        """清理测试数据"""
+        # 先删除测试数据
+        with collector._db.get_cursor() as cursor:
+            # 删除相关的步骤记录和计划
+            cursor.execute("DELETE FROM jnl_timeline_period WHERE plan_id IN (SELECT id FROM jnl_plan WHERE name = '250318-260319全量日K采集')")
+            cursor.execute("DELETE FROM jnl_plan WHERE name = '250318-260319全量日K采集'")
+            
+            # 删除测试数据（包括所有相关的 step_id）
+            cursor.execute("DELETE FROM t_daily_bar WHERE trade_date IN ('2025-03-18', '2025-03-19')")
+
+    def _check_database_status(self, collector):
+        """检查数据库状态"""
+        # 获取计划信息
+        plan_info, _ = collector._get_or_create_plan("250318-260319全量日K采集")
+        assert plan_info is not None
+
+        # 检查步骤状态
+        table_name = "jnl_timeline_period"
+        with collector._db.get_cursor() as cursor:
+            # 检查步骤是否都完成
+            cursor.execute(f"SELECT status, COUNT(*) FROM {table_name} WHERE plan_id = %s GROUP BY status", (plan_info.id,))
+            status_counts = cursor.fetchall()
+            
+            # 确保所有步骤都为 done 状态
+            status_dict = dict(status_counts)
+            assert "done" in status_dict
+            assert status_dict.get("error", 0) == 0
+            assert status_dict.get("pending", 0) == 0
+            assert status_dict.get("processing", 0) == 0
+
+            # 获取每个步骤的信息
+            cursor.execute(f"SELECT id, timeline_date, record_write FROM {table_name} WHERE plan_id = %s ORDER BY timeline_date", (plan_info.id,))
+            steps = cursor.fetchall()
+            
+            # 检查每个步骤的写入数量是否与实际数据匹配
+            for step_id, timeline_date, record_write in steps:
+                # 检查 t_daily_bar 表中对应 jnl_step_id 的记录数量
+                cursor.execute("SELECT COUNT(*) FROM t_daily_bar WHERE jnl_step_id = %s", (step_id,))
+                actual_count = cursor.fetchone()[0]
+                
+                # 验证写入数量是否匹配
+                assert actual_count == record_write, f"Step {step_id} (date: {timeline_date}) expected {record_write} records, but got {actual_count}"
+                
+                # 确保有数据写入
+                assert actual_count > 0
+
+            # 检查具体数据
+            cursor.execute("SELECT DISTINCT stock_code FROM t_daily_bar WHERE trade_date IN ('2025-03-18', '2025-03-19')")
+            stocks = cursor.fetchall()
+            stock_codes = [stock[0] for stock in stocks]
+            assert "600000.SH" in stock_codes
+            assert "000001.SZ" in stock_codes
 
     def test_full_execution_flow(self, collector_with_enabled_components):
         """测试完整的执行流程"""
@@ -141,24 +204,25 @@ class TestIntegration:
         mock_data_dir = collector_with_enabled_components.reader.mock_data_dir
         if not os.path.exists(mock_data_dir):
             os.makedirs(mock_data_dir)
-            # 创建一个简单的 mock CSV 文件
-            mock_file_path = os.path.join(mock_data_dir, "行情_timeline_day_20250318.csv")
-            with open(mock_file_path, 'w') as f:
-                f.write("trade_date,ts_code,open,high,low,close,pre_close,change,pct_chg,vol,amount\n")
-                f.write("20250318,600000.SH,10.0,10.5,9.5,10.2,10.0,0.2,2.0,1000000,10200000\n")
+            # 创建 mock CSV 文件
+            for date in ["20250318", "20250319"]:
+                mock_file_path = os.path.join(mock_data_dir, f"行情_timeline_day_{date}.csv")
+                with open(mock_file_path, 'w') as f:
+                    f.write("trade_date,ts_code,open,high,low,close,pre_close,change,pct_chg,vol,amount\n")
+                    f.write(f"{date},600000.SH,10.0,10.5,9.5,10.2,10.0,0.2,2.0,1000000,10200000\n")
+                    f.write(f"{date},000001.SZ,20.0,20.5,19.5,20.2,20.0,0.2,1.0,2000000,40400000\n")
+
+        # 执行前先清理测试数据
+        self._cleanup_test_data(collector_with_enabled_components)
 
         # 执行 collector
         result = collector_with_enabled_components.execute()
 
         # 验证执行结果
         assert "success" in result
+        assert result["success"] > 0
+        assert result["failed"] == 0
 
-        # 获取计划信息
-        plan_info, is_new = collector_with_enabled_components._get_or_create_plan("250318-260319全量日K采集")
-        assert plan_info is not None
-
-        # 检查是否有步骤被处理
-        table_name = "jnl_timeline_period"
-        pending_count = collector_with_enabled_components._step_dao.count_pending(plan_info.id, table_name)
-        assert pending_count >= 0
+        # 检查数据库状态
+        self._check_database_status(collector_with_enabled_components)
 
