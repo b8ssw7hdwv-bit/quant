@@ -5,6 +5,7 @@ from datetime import date
 import pandas as pd
 import os
 import tempfile
+from pathlib import Path
 
 from collect.collector import Collector, CollectorFactory
 from collect.context import ExecutionContext, PlanInfo, StepInfo
@@ -158,11 +159,14 @@ class TestCodePattern:
 
     def test_resolve_asterisk(self, collector):
         """测试解析 *"""
+        collector._db.table_exists = MagicMock(return_value=True)
+        collector._db.execute = MagicMock(return_value=[("000001.SZ",), ("600000.SH",)])
         codes = collector._resolve_code_pattern("*")
-        assert len(codes) > 0
+        assert codes == ["000001.SZ", "600000.SH"]
 
     def test_resolve_specific(self, collector):
         """测试解析特定代码"""
+        collector._db.table_exists = MagicMock(return_value=False)
         codes = collector._resolve_code_pattern("600000.SH")
         assert codes == ["600000.SH"]
 
@@ -276,6 +280,8 @@ class TestStepGeneration:
     def test_generate_code_steps_day(self, collector, code_plan):
         """测试生成代码步骤 - day"""
         code_plan.timeline_cut_strategy = "day"
+        collector._db.table_exists = MagicMock(return_value=True)
+        collector._db.execute = MagicMock(return_value=[("000001.SZ",), ("600000.SH",)])
         steps = collector._generate_code_steps(code_plan)
         assert len(steps) > 0
         assert "code" in steps[0]
@@ -284,6 +290,79 @@ class TestStepGeneration:
     def test_generate_code_steps_min(self, collector, code_plan):
         """测试生成代码步骤 - 分钟"""
         code_plan.timeline_cut_strategy = "5m"
+        collector._db.table_exists = MagicMock(return_value=True)
+        collector._db.execute = MagicMock(return_value=[("000001.SZ",), ("600000.SH",)])
         steps = collector._generate_code_steps(code_plan)
         assert len(steps) > 0
         assert "freq" in steps[0]
+
+    def test_generate_process_file_steps_parse_range_step(self, collector):
+        """测试 process_dir 文件解析为代码区间步骤"""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            csv_file = Path(temp_dir) / "step_42__600000.SH__2024-01-01_2024-01-31__D.csv"
+            csv_file.write_text("a\n1\n", encoding="utf-8")
+            (Path(temp_dir) / "step_42__600000.SH__2024-01-01_2024-01-31__D_mapped.csv").write_text("a\n1\n", encoding="utf-8")
+            collector.process_dir = temp_dir
+
+            steps = collector._generate_process_file_steps()
+
+        assert steps == [{
+            "code": "600000.SH",
+            "period": "D",
+            "timeline_start": date(2024, 1, 1),
+            "timeline_end": date(2024, 1, 31),
+            "csv_file_path": str(csv_file),
+        }]
+
+
+class TestExecutionBehavior:
+    """执行行为测试"""
+
+    @pytest.fixture
+    def collector(self):
+        config = {
+            "name": "test",
+            "mode": "async",
+            "async_mode": "thread_pool",
+            "concurrent": False,
+            "strategy": {},
+            "reader": {"source": "baostock"},
+            "mapper": {"type": "baostock_daily"},
+            "writer": {"type": "pg"},
+            "database": {}
+        }
+        return Collector(config)
+
+    def test_execute_marks_plan_error_when_step_generation_fails(self, collector):
+        """测试步骤生成失败时计划状态写回 error"""
+        plan_info = PlanInfo(
+            id=1,
+            name="test",
+            source="baostock",
+            business_type="行情",
+            matching_strategy="timeline",
+            code_pattern="*",
+            trade_date_pattern="today",
+            timeline_cut_strategy="day",
+            status="initializing",
+        )
+        collector._get_or_create_plan = MagicMock(return_value=(plan_info, True))
+        collector._generate_steps = MagicMock(side_effect=RuntimeError("boom"))
+        collector._plan_dao.update_status = MagicMock()
+
+        result = collector.execute()
+
+        assert result == {"error": "boom"}
+        collector._plan_dao.update_status.assert_called_once_with(1, "error")
+
+    def test_execute_loop_falls_back_to_sync_when_concurrent_disabled(self, collector):
+        """测试 concurrent=false 时不进入线程池"""
+        exec_ctx = Mock()
+        collector._execute_sync = MagicMock(return_value={"mode": "sync"})
+        collector._execute_async_thread_pool = MagicMock(return_value={"mode": "async"})
+
+        result = collector._execute_loop(exec_ctx)
+
+        assert result == {"mode": "sync"}
+        collector._execute_sync.assert_called_once_with(exec_ctx)
+        collector._execute_async_thread_pool.assert_not_called()

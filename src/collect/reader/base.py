@@ -70,10 +70,23 @@ class BaseReader(ABC):
         self.mock_mode = config.get("mock_mode", False)
         self.mock_data_dir = config.get("mock_data_dir", "data/input/daily")
         self.interval = config.get("interval", 0)
-        self.retry_count = config.get("retry_count", config.get("max_retries", 3))
-        self.retry_delay = config.get("retry_delay", 1.0)
-        self._last_request_at = 0.0
-        self._rate_lock = threading.Lock()
+
+        retry_cfg = config.get("retry", {})
+        self.retry_count = config.get("retry_count", retry_cfg.get("max_retries", config.get("max_retries", 3)))
+        self.retry_delay = config.get("retry_delay", retry_cfg.get("delay", 1.0))
+        self.retry_backoff_factor = retry_cfg.get("backoff_factor", 1.0)
+        self.retry_max_delay = retry_cfg.get("max_delay")
+
+        rate_limit_cfg = config.get("rate_limit")
+        if rate_limit_cfg:
+            self._rate_limiter = RateLimiter(
+                mode=rate_limit_cfg.get("mode", "fixed_interval"),
+                interval=rate_limit_cfg.get("interval", self.interval),
+                window_size=rate_limit_cfg.get("window_size", 1.0),
+                max_requests=rate_limit_cfg.get("max_requests", 1),
+            )
+        else:
+            self._rate_limiter = RateLimiter(interval=self.interval)
 
     @abstractmethod
     def read(self, exec_ctx: ExecutionContext) -> None:
@@ -118,7 +131,10 @@ class BaseReader(ABC):
                 last_error = exc
                 if attempt >= self.retry_count:
                     break
-                time.sleep(self.retry_delay * attempt)
+                delay = self.retry_delay * (self.retry_backoff_factor ** max(0, attempt - 1))
+                if self.retry_max_delay is not None:
+                    delay = min(delay, self.retry_max_delay)
+                time.sleep(delay)
         raise last_error
 
     def _finalize_read(self, exec_ctx: ExecutionContext, reader_step_ctx, df: pd.DataFrame) -> None:
@@ -129,15 +145,7 @@ class BaseReader(ABC):
             reader_step_ctx.ready(len(df), df)
 
     def _respect_rate_limit(self) -> None:
-        if self.interval <= 0:
-            return
-        with self._rate_lock:
-            now = time.monotonic()
-            elapsed = now - self._last_request_at
-            wait_seconds = max(0.0, self.interval - elapsed)
-            if wait_seconds > 0:
-                time.sleep(wait_seconds)
-            self._last_request_at = time.monotonic()
+        self._rate_limiter.wait_if_needed()
 
 
 class ReaderFactory:

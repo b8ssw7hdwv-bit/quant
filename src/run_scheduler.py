@@ -15,55 +15,54 @@ logger = logging.getLogger(__name__)
 
 def build_collector_config(collect) -> dict:
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return {
-        "name": collect.name,
-        "mode": collect.mode,
-        "async_mode": collect.async_mode,
-        "work_dir": os.path.join(project_root, CONFIG.work_dir),
-        "poll_interval": collect.poll_interval,
-        "process_dir": os.path.join(project_root, collect.process_dir) if collect.process_dir else "",
-        "max_retries": collect.reader.retry_count if collect.reader else 3,
-        "thread_pool": {
+    config = collect.to_collector_dict(CONFIG.database, os.path.join(project_root, CONFIG.work_dir))
+    config["process_dir"] = os.path.join(project_root, collect.process_dir) if collect.process_dir else ""
+
+    if CONFIG.thread_pool:
+        config["thread_pool"] = {
             "core_size": CONFIG.thread_pool.core_size,
             "max_size": CONFIG.thread_pool.max_size,
             "queue_capacity": CONFIG.thread_pool.queue_capacity,
             "keep_alive": CONFIG.thread_pool.keep_alive,
             "thread_name_prefix": CONFIG.thread_pool.thread_name_prefix,
             "rejected_policy": CONFIG.thread_pool.rejected_policy,
-        },
-        "strategy": collect.strategy,
-        "database": {
-            "host": CONFIG.database.host,
-            "port": CONFIG.database.port,
-            "database": CONFIG.database.database,
-            "user": CONFIG.database.user,
-            "password": CONFIG.database.password,
-        },
-        "reader": {
-            "source": collect.reader.source,
-            "type": collect.reader.type,
-            "enable": collect.reader.enable,
-            "mock_mode": collect.reader.mock_mode,
-            "mock_data_dir": os.path.join(project_root, collect.reader.mock_data_dir),
-            "interval": collect.reader.interval,
-            "retry_count": collect.reader.retry_count,
-            "retry_delay": collect.reader.retry_delay,
-            "config": collect.reader.config,
-            **collect.reader.config,
-        },
-        "mapper": {
-            "type": collect.mapper.type,
-            "enable": collect.mapper.enable,
-            "field_mapping": collect.mapper.field_mapping,
-            "type_converters": collect.mapper.type_converters,
-            "default_values": collect.mapper.default_values,
-        },
-        "writer": {
-            "type": collect.writer.type,
-            "table_name": collect.writer.table_name,
-            "batch_size": collect.writer.batch_size,
-        },
-    }
+        }
+
+    reader_config = config.get("reader", {})
+    if reader_config.get("mock_data_dir"):
+        reader_config["mock_data_dir"] = os.path.join(project_root, reader_config["mock_data_dir"])
+
+    retry_cfg = None
+    if collect.reader and collect.reader.retry:
+        retry_cfg = collect.reader.retry
+    elif CONFIG.retry:
+        retry_cfg = CONFIG.retry
+    if retry_cfg:
+        reader_config["retry"] = {
+            "max_retries": retry_cfg.max_retries,
+            "delay": retry_cfg.delay,
+            "backoff_factor": retry_cfg.backoff_factor,
+            "max_delay": retry_cfg.max_delay,
+        }
+        config["max_retries"] = retry_cfg.max_retries
+    else:
+        config["max_retries"] = 3
+
+    rate_limit_cfg = None
+    if collect.reader and collect.reader.rate_limit:
+        rate_limit_cfg = collect.reader.rate_limit
+    elif CONFIG.rate_limit:
+        rate_limit_cfg = CONFIG.rate_limit
+    if rate_limit_cfg:
+        reader_config["rate_limit"] = {
+            "mode": rate_limit_cfg.mode,
+            "interval": rate_limit_cfg.interval,
+            "window_size": rate_limit_cfg.window_size,
+            "max_requests": rate_limit_cfg.max_requests,
+        }
+
+    config["reader"] = reader_config
+    return config
 
 
 def run_collect_job(task_name):

@@ -216,6 +216,7 @@ class ReaderConfig:
     mock_mode: bool = False
     mock_data_dir: str = "data/input"
     interval: float = 0.0
+    config: Dict[str, Any] = field(default_factory=dict)
     
     # 高级配置
     retry: Optional[RetryConfig] = None
@@ -233,6 +234,11 @@ class ReaderConfig:
             mock_mode=data.get("mock_mode", False),
             mock_data_dir=data.get("mock_data_dir", "data/input"),
             interval=data.get("interval", 0.0),
+            config={
+                key: value
+                for key, value in data.items()
+                if key not in {"source", "type", "enable", "mock_mode", "mock_data_dir", "interval", "retry", "rate_limit"}
+            },
             retry=RetryConfig.from_dict(retry_cfg) if retry_cfg else None,
             rate_limit=RateLimitConfig.from_dict(rate_limit_cfg) if rate_limit_cfg else None
         )
@@ -244,7 +250,8 @@ class ReaderConfig:
             "enable": self.enable,
             "mock_mode": self.mock_mode,
             "mock_data_dir": self.mock_data_dir,
-            "interval": self.interval
+            "interval": self.interval,
+            **self.config,
         }
         
         if self.retry:
@@ -271,12 +278,18 @@ class MapperConfig:
     """Mapper 配置"""
     type: str = ""
     enable: bool = True
+    field_mapping: Dict[str, str] = field(default_factory=dict)
+    type_converters: Dict[str, Any] = field(default_factory=dict)
+    default_values: Dict[str, Any] = field(default_factory=dict)
     
     @classmethod
     def from_dict(cls, data: dict) -> 'MapperConfig':
         return cls(
             type=data.get("type", ""),
-            enable=data.get("enable", True)
+            enable=data.get("enable", True),
+            field_mapping=data.get("field_mapping", data.get("field_mappings", {})) or {},
+            type_converters=data.get("type_converters", {}) or {},
+            default_values=data.get("default_values", {}) or {},
         )
 
 
@@ -288,6 +301,10 @@ class WriterConfig:
     write_mode: str = "insert"  # insert / upsert / replace
     batch_size: int = 1000
     use_copy: bool = True
+    table_name: str = ""
+    conflict_columns: List[str] = field(default_factory=list)
+    update_columns: List[str] = field(default_factory=list)
+    config: Dict[str, Any] = field(default_factory=dict)
     
     @classmethod
     def from_dict(cls, data: dict) -> 'WriterConfig':
@@ -296,7 +313,24 @@ class WriterConfig:
             enable=data.get("enable", True),
             write_mode=data.get("write_mode", "insert"),
             batch_size=data.get("batch_size", 1000),
-            use_copy=data.get("use_copy", True)
+            use_copy=data.get("use_copy", True),
+            table_name=data.get("table_name", ""),
+            conflict_columns=data.get("conflict_columns", []) or [],
+            update_columns=data.get("update_columns", []) or [],
+            config={
+                key: value
+                for key, value in data.items()
+                if key not in {
+                    "type",
+                    "enable",
+                    "write_mode",
+                    "batch_size",
+                    "use_copy",
+                    "table_name",
+                    "conflict_columns",
+                    "update_columns",
+                }
+            },
         )
 
 
@@ -325,11 +359,13 @@ class CollectTaskConfig:
     """采集任务配置"""
     name: str = ""
     enabled: bool = True
+    concurrent: bool = False
     mode: str = "sync"  # sync / async
     async_mode: str = "thread_pool"  # thread_pool / daemon
     once_on_startup: bool = False
     cron: Optional[str] = None
     poll_interval: int = 5
+    process_dir: str = ""
     
     strategy: Optional[StrategyConfig] = None
     reader: Optional[ReaderConfig] = None
@@ -346,11 +382,13 @@ class CollectTaskConfig:
         return cls(
             name=data.get("name", ""),
             enabled=data.get("enabled", True),
+            concurrent=data.get("concurrent", False),
             mode=data.get("mode", "sync"),
             async_mode=data.get("async_mode", "thread_pool"),
             once_on_startup=data.get("once_on_startup", False),
             cron=data.get("cron"),
             poll_interval=data.get("poll_interval", 5),
+            process_dir=data.get("process_dir", ""),
             strategy=StrategyConfig.from_dict(strategy_data) if strategy_data else None,
             reader=ReaderConfig.from_dict(reader_data) if reader_data else None,
             mapper=MapperConfig.from_dict(mapper_data) if mapper_data else None,
@@ -361,10 +399,12 @@ class CollectTaskConfig:
         """转换为 Collector 所需的配置格式"""
         result = {
             "name": self.name,
+            "concurrent": self.concurrent,
             "mode": self.mode,
             "async_mode": self.async_mode,
             "work_dir": work_dir,
             "poll_interval": self.poll_interval,
+            "process_dir": self.process_dir,
             "database": db_config.to_dict()
         }
         
@@ -383,7 +423,10 @@ class CollectTaskConfig:
         if self.mapper:
             result["mapper"] = {
                 "type": self.mapper.type,
-                "enable": self.mapper.enable
+                "enable": self.mapper.enable,
+                "field_mapping": self.mapper.field_mapping,
+                "type_converters": self.mapper.type_converters,
+                "default_values": self.mapper.default_values,
             }
         
         if self.writer:
@@ -392,7 +435,11 @@ class CollectTaskConfig:
                 "enable": self.writer.enable,
                 "write_mode": self.writer.write_mode,
                 "batch_size": self.writer.batch_size,
-                "use_copy": self.writer.use_copy
+                "use_copy": self.writer.use_copy,
+                "table_name": self.writer.table_name,
+                "conflict_columns": self.writer.conflict_columns,
+                "update_columns": self.writer.update_columns,
+                **self.writer.config,
             }
             # 合并数据库配置
             writer_dict.update(db_config.to_dict())
@@ -531,7 +578,7 @@ class Config:
             if task.reader and not task.reader.source:
                 errors.append(f"Task {task.name}: reader.source is required")
             
-            if task.mode == 'async' and not self.thread_pool:
+            if task.mode == 'async' and task.async_mode == 'thread_pool' and not self.thread_pool:
                 errors.append(f"Task {task.name}: thread_pool config required for async mode")
         
         # 验证调度器配置

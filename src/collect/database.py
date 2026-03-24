@@ -121,8 +121,10 @@ class PlanDao:
 
     def get_by_params(
         self,
+        name: str,
         business_type: str,
         source: str,
+        matching_strategy: str,
         code_pattern: str,
         trade_date_pattern: str,
         timeline_cut_strategy: str,
@@ -132,15 +134,17 @@ class PlanDao:
                    code_pattern, trade_date_pattern, timeline_cut_strategy,
                    status, created_at, started_at, finished_at
             FROM jnl_plan
-            WHERE business_type = %s
+            WHERE name = %s
+              AND business_type = %s
               AND source = %s
+              AND matching_strategy = %s
               AND code_pattern = %s
               AND trade_date_pattern = %s
               AND timeline_cut_strategy = %s
         """
         row = self._db.execute_one(
             sql,
-            (business_type, source, code_pattern, trade_date_pattern, timeline_cut_strategy),
+            (name, business_type, source, matching_strategy, code_pattern, trade_date_pattern, timeline_cut_strategy),
         )
         return self._row_to_dict(row) if row else None
 
@@ -247,21 +251,6 @@ class StepDao:
             with conn.cursor() as cursor:
                 cursor.execute(sql, (plan_id, max_retries))
                 row = cursor.fetchone()
-        return self._row_to_dict(row, table_name) if row else None
-
-    def get_pending_step(self, plan_id: int, table_name: str, max_retries: int = 3) -> Optional[Dict[str, Any]]:
-        sql = f"""
-            SELECT id, plan_id, {self._projection(table_name)}
-            FROM {table_name}
-            WHERE plan_id = %s
-              AND (
-                status = 'pending'
-                OR (status = 'error' AND try_count < %s)
-              )
-            ORDER BY id
-            LIMIT 1
-        """
-        row = self._db.execute_one(sql, (plan_id, max_retries))
         return self._row_to_dict(row, table_name) if row else None
 
     def get_processing_step(self, plan_id: int, table_name: str) -> Optional[Dict[str, Any]]:

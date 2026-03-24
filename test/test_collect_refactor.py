@@ -90,8 +90,10 @@ class TestPlanDao:
         
         dao = PlanDao(mock_db)
         result = dao.get_by_params(
+            name="test_plan",
             business_type="行情",
             source="baostock",
+            matching_strategy="timeline",
             code_pattern="*",
             trade_date_pattern="today",
             timeline_cut_strategy="day"

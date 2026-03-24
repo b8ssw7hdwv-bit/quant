@@ -250,7 +250,7 @@ class TestPlanDao:
         )
         
         result = plan_dao.get_by_params(
-            "行情", "baostock", "*", "today", "day"
+            "test_plan", "行情", "baostock", "timeline", "*", "today", "day"
         )
         assert result is not None
         assert result["source"] == "baostock"
@@ -260,7 +260,7 @@ class TestPlanDao:
         mock_db.execute_one.return_value = None
         
         result = plan_dao.get_by_params(
-            "行情", "baostock", "nonexistent", "today", "day"
+            "test_plan", "行情", "baostock", "timeline", "nonexistent", "today", "day"
         )
         assert result is None
 
@@ -309,25 +309,35 @@ class TestStepDao:
         """测试初始化"""
         assert step_dao._db is mock_db
 
-    def test_get_pending_step(self, step_dao, mock_db):
-        """测试获取待处理步骤"""
-        mock_db.execute_one.return_value = (
+    def test_claim_step(self, step_dao, mock_db):
+        """测试原子获取待处理步骤"""
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_db.get_connection = MagicMock()
+        mock_db.get_connection.return_value.__enter__.return_value = mock_conn
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+        mock_cursor.fetchone.return_value = (
             1, 1, "600000.SH", "D", None,
             date.today(), date.today(), date.today(),
             "pending", 0, 0, 0, None,
             None, None, None, 0
         )
         
-        result = step_dao.get_pending_step(1, "jnl_code_period")
+        result = step_dao.claim_step(1, "jnl_code_period")
         assert result is not None
         assert result["id"] == 1
         assert result["code"] == "600000.SH"
 
-    def test_get_pending_step_not_found(self, step_dao, mock_db):
-        """测试获取待处理步骤 - 未找到"""
-        mock_db.execute_one.return_value = None
+    def test_claim_step_not_found(self, step_dao, mock_db):
+        """测试原子获取待处理步骤 - 未找到"""
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_db.get_connection = MagicMock()
+        mock_db.get_connection.return_value.__enter__.return_value = mock_conn
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+        mock_cursor.fetchone.return_value = None
         
-        result = step_dao.get_pending_step(999, "jnl_code_period")
+        result = step_dao.claim_step(999, "jnl_code_period")
         assert result is None
 
     def test_update_status_finish(self, step_dao, mock_db):

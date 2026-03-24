@@ -13,6 +13,7 @@ from typing import Optional, Dict, Any, List
 import pandas as pd
 import os
 import logging
+from pathlib import Path
 
 from .database import Database, StepDao
 
@@ -264,7 +265,7 @@ class ExecutionContext:
 
     def begin_step(self, max_retries: int = 3) -> Optional[ReaderStepContext]:
         table_name = self._get_table_name()
-        step_dict = self._step_dao.get_pending_step(self._plan_info.id, table_name, max_retries or self._max_retries)
+        step_dict = self._step_dao.claim_step(self._plan_info.id, table_name, max_retries or self._max_retries)
         if not step_dict:
             return None
         
@@ -334,12 +335,30 @@ class ExecutionContext:
     def persist_current_step_dataframe(self, df: pd.DataFrame, mapped: bool = False) -> str:
         if self._current_step_ctx is None:
             raise ValueError("No current step attached")
+        step_info = self._current_step_ctx.get_step_info()
+        raw_path = step_info.csv_file_path or self._build_step_file_path(step_info)
         if mapped:
-            path = self._current_step_ctx.get_step_info().csv_file_path or os.path.join(self._work_dir, "mapped.csv")
-            path = path.replace(".csv", "_mapped.csv")
+            path = raw_path.replace(".csv", "_mapped.csv")
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
             df.to_csv(path, index=False)
             return path
-        path = self._current_step_ctx.get_step_info().csv_file_path or os.path.join(self._work_dir, "raw.csv")
+        path = raw_path
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         df.to_csv(path, index=False)
-        self._current_step_ctx.get_step_info().csv_file_path = path
+        step_info.csv_file_path = path
         return path
+
+    def _build_step_file_path(self, step_info: StepInfo) -> str:
+        identifier_parts: List[str] = [f"step_{step_info.id}"]
+        if step_info.code:
+            identifier_parts.append(step_info.code.replace("/", "_"))
+        if step_info.timeline_date:
+            identifier_parts.append(step_info.timeline_date.isoformat())
+        elif step_info.timeline_start and step_info.timeline_end:
+            identifier_parts.append(f"{step_info.timeline_start.isoformat()}_{step_info.timeline_end.isoformat()}")
+        if step_info.freq is not None:
+            identifier_parts.append(f"{step_info.freq}m")
+        if step_info.period:
+            identifier_parts.append(step_info.period)
+        filename = "__".join(identifier_parts) + ".csv"
+        return os.path.join(self._work_dir, filename)

@@ -397,7 +397,7 @@ class TestExecutionContext:
     def test_begin_step_no_pending(self, exec_ctx, mock_db_and_dao):
         """测试 begin_step - 无待处理步骤"""
         mock_db, mock_dao = mock_db_and_dao
-        mock_dao.get_pending_step.return_value = None
+        mock_dao.claim_step.return_value = None
         
         result = exec_ctx.begin_step()
         assert result is None
@@ -406,7 +406,7 @@ class TestExecutionContext:
     def test_begin_step_with_pending(self, exec_ctx, mock_db_and_dao):
         """测试 begin_step - 有待处理步骤"""
         mock_db, mock_dao = mock_db_and_dao
-        mock_dao.get_pending_step.return_value = {
+        mock_dao.claim_step.return_value = {
             "id": 1,
             "plan_id": 1,
             "code": "600000.SH",
@@ -437,7 +437,7 @@ class TestExecutionContext:
     def test_get_mapper_step_context(self, exec_ctx, mock_db_and_dao):
         """测试获取 Mapper 上下文"""
         mock_db, mock_dao = mock_db_and_dao
-        mock_dao.get_pending_step.return_value = {
+        mock_dao.claim_step.return_value = {
             "id": 1, "plan_id": 1, "code": "600000.SH", "period": "D",
             "freq": None, "timeline_date": date.today(),
             "timeline_start": date.today(), "timeline_end": date.today(),
@@ -454,7 +454,7 @@ class TestExecutionContext:
     def test_get_writer_step_context(self, exec_ctx, mock_db_and_dao):
         """测试获取 Writer 上下文"""
         mock_db, mock_dao = mock_db_and_dao
-        mock_dao.get_pending_step.return_value = {
+        mock_dao.claim_step.return_value = {
             "id": 1, "plan_id": 1, "code": "600000.SH", "period": "D",
             "freq": None, "timeline_date": date.today(),
             "timeline_start": date.today(), "timeline_end": date.today(),
@@ -475,7 +475,7 @@ class TestExecutionContext:
     def test_has_current_step_after_begin(self, exec_ctx, mock_db_and_dao):
         """测试 begin_step 后有当前步骤"""
         mock_db, mock_dao = mock_db_and_dao
-        mock_dao.get_pending_step.return_value = {
+        mock_dao.claim_step.return_value = {
             "id": 1, "plan_id": 1, "code": "600000.SH", "period": "D",
             "freq": None, "timeline_date": date.today(),
             "timeline_start": date.today(), "timeline_end": date.today(),
@@ -490,7 +490,7 @@ class TestExecutionContext:
     def test_end_step(self, exec_ctx, mock_db_and_dao):
         """测试结束步骤"""
         mock_db, mock_dao = mock_db_and_dao
-        mock_dao.get_pending_step.return_value = {
+        mock_dao.claim_step.return_value = {
             "id": 1, "plan_id": 1, "code": "600000.SH", "period": "D",
             "freq": None, "timeline_date": date.today(),
             "timeline_start": date.today(), "timeline_end": date.today(),
@@ -507,7 +507,7 @@ class TestExecutionContext:
     def test_mark_current_step_error(self, exec_ctx, mock_db_and_dao):
         """测试标记步骤错误"""
         mock_db, mock_dao = mock_db_and_dao
-        mock_dao.get_pending_step.return_value = {
+        mock_dao.claim_step.return_value = {
             "id": 1, "plan_id": 1, "code": "600000.SH", "period": "D",
             "freq": None, "timeline_date": date.today(),
             "timeline_start": date.today(), "timeline_end": date.today(),
@@ -550,3 +550,23 @@ class TestExecutionContext:
         exec_ctx.mark_plan_finished()
         assert exec_ctx._plan_info.status == "finished"
         assert exec_ctx._plan_info.finished_at is not None
+
+    def test_persist_current_step_dataframe_uses_unique_step_file(self, exec_ctx, mock_db_and_dao):
+        """测试异步模式下按步骤生成独立文件"""
+        mock_db, mock_dao = mock_db_and_dao
+        mock_dao.claim_step.return_value = {
+            "id": 42, "plan_id": 1, "code": "600000.SH", "period": "D",
+            "freq": None, "timeline_date": None,
+            "timeline_start": date(2024, 1, 1), "timeline_end": date(2024, 1, 31),
+            "status": "pending", "record_read": 0, "record_write": 0,
+            "record_fail": 0, "csv_file_path": None, "started_at": None,
+            "finished_at": None, "error_msg": None, "try_count": 0
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            exec_ctx._mode = "async"
+            exec_ctx._work_dir = temp_dir
+            exec_ctx.begin_step()
+            path = exec_ctx.persist_current_step_dataframe(pd.DataFrame({"a": [1]}))
+
+        assert path.endswith("step_42__600000.SH__2024-01-01_2024-01-31__D.csv")

@@ -534,7 +534,7 @@ CREATE TABLE jnl_plan (
     started_at TIMESTAMP,                    -- 批量插入完日志表时更新
     finished_at TIMESTAMP,                   -- 完成时更新
     
-    UNIQUE(business_type, source, code_pattern, trade_date_pattern, timeline_cut_strategy)
+    UNIQUE(name, business_type, source, matching_strategy, code_pattern, trade_date_pattern, timeline_cut_strategy)
 );
 
 CREATE INDEX idx_jnl_plan_status ON jnl_plan(status);

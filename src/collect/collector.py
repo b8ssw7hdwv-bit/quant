@@ -1,10 +1,11 @@
 """采集器实现"""
 import logging
 import os
+import re
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from .context import ExecutionContext, MapperStepContext, PlanInfo, StepInfo, WriterStepContext, _InternalStepContext
 from .database import Database, PlanDao, StepDao
@@ -28,6 +29,7 @@ class Collector:
         self.task_name = config.get("name")
         self.mode = config.get("mode", "sync")
         self.async_mode = config.get("async_mode", "thread_pool")
+        self.concurrent = config.get("concurrent", self.mode == "async")
         self.work_dir_root = config.get("work_dir", "work")
         self.poll_interval = config.get("poll_interval", 5)
         self.process_dir = config.get("process_dir", "")
@@ -63,6 +65,7 @@ class Collector:
 
     def execute(self, task_name: str = None) -> dict:
         task_name = task_name or self.task_name
+        plan_info = None
 
         try:
             plan_info, is_new = self._get_or_create_plan(task_name)
@@ -90,6 +93,7 @@ class Collector:
                 logger.warning("Recovered %s processing steps for plan %s", recovered, plan_info.id)
 
             if not self.reader_enabled and not self.mapper_enabled:
+                self._plan_dao.update_status(plan_info.id, "error")
                 return {"success": 0, "failed": 0, "total": 0, "message": "Reader is disabled and Mapper is disabled"}
 
             result = self._execute_loop(exec_ctx)
@@ -110,6 +114,11 @@ class Collector:
             result["error"] = error_count
             return result
         except Exception as exc:
+            if plan_info is not None:
+                try:
+                    self._plan_dao.update_status(plan_info.id, "error")
+                except Exception:
+                    logger.exception("Failed to update plan %s status to error", plan_info.id)
             logger.exception("Collector execution failed")
             return {"error": str(exc)}
 
@@ -124,7 +133,7 @@ class Collector:
         business_type = self.strategy.get("business_type", "行情")
 
         row = self._plan_dao.get_by_params(
-            business_type, self.source or "local", code_pattern, trade_date_pattern, timeline_cut
+            task_name, business_type, self.source or "local", matching, code_pattern, trade_date_pattern, timeline_cut
         )
 
         if row:
@@ -194,17 +203,54 @@ class Collector:
 
         steps: list[dict] = []
         for csv_file in sorted(process_root.glob("*.csv")):
-            file_date = datetime.fromtimestamp(csv_file.stat().st_mtime).date()
-            steps.append(
-                {
-                    "code": csv_file.stem[:20],
-                    "period": "D",
-                    "timeline_start": file_date,
-                    "timeline_end": file_date,
-                    "csv_file_path": str(csv_file),
-                }
-            )
+            if csv_file.stem.endswith("_mapped"):
+                continue
+            step = self._parse_process_file_step(csv_file)
+            if step is None:
+                logger.warning("Skipping process file with unsupported name: %s", csv_file)
+                continue
+            steps.append(step)
         return steps
+
+    def _parse_process_file_step(self, csv_file: Path) -> Optional[dict]:
+        stem = csv_file.stem
+        if stem.endswith("_mapped"):
+            return None
+
+        parts = stem.split("__")
+        if len(parts) < 3 or not re.fullmatch(r"step_\d+", parts[0]):
+            return None
+
+        last_token = parts[-1]
+        body = parts[1:-1]
+        step: dict = {"csv_file_path": str(csv_file)}
+
+        if re.fullmatch(r"\d+m", last_token):
+            step["freq"] = int(last_token[:-1])
+        else:
+            step["period"] = last_token
+
+        if not body:
+            return None
+
+        timeline_token = body[-1]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}", timeline_token):
+            start_raw, end_raw = timeline_token.split("_", 1)
+            step["timeline_start"] = datetime.strptime(start_raw, "%Y-%m-%d").date()
+            step["timeline_end"] = datetime.strptime(end_raw, "%Y-%m-%d").date()
+            code_parts = body[:-1]
+            if code_parts:
+                step["code"] = "__".join(code_parts)
+            return step
+
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", timeline_token):
+            step["timeline_date"] = datetime.strptime(timeline_token, "%Y-%m-%d").date()
+            code_parts = body[:-1]
+            if code_parts:
+                step["code"] = "__".join(code_parts)
+            return step
+
+        return None
 
     def _parse_date_pattern(self, pattern: str):
         from datetime import timedelta
@@ -270,29 +316,27 @@ class Collector:
         table_name = "base_index" if self.reader and "index" in self.reader.reader_type else "base_stock"
         code_column = "code"
 
-        try:
-            if not self._db.table_exists(table_name):
-                return [pattern] if pattern != "*" else ["600000.SH", "000001.SZ"]
-
+        if not self._db.table_exists(table_name):
             if pattern == "*":
-                sql = f"SELECT {code_column} FROM {table_name} ORDER BY {code_column}"
-                rows = self._db.execute(sql) or []
-                return [row[0] for row in rows]
+                raise CollectorError(f"Universe table '{table_name}' is required for code_pattern='*'")
+            return [pattern]
 
-            like_pattern = None
-            if pattern.startswith("*."):
-                suffix = pattern[2:]
-                like_pattern = f"%.{suffix}"
-            elif "*" in pattern:
-                like_pattern = pattern.replace("*", "%")
+        if pattern == "*":
+            sql = f"SELECT {code_column} FROM {table_name} ORDER BY {code_column}"
+            rows = self._db.execute(sql) or []
+            return [row[0] for row in rows]
 
-            if like_pattern is not None:
-                sql = f"SELECT {code_column} FROM {table_name} WHERE {code_column} LIKE %s ORDER BY {code_column}"
-                rows = self._db.execute(sql, (like_pattern,)) or []
-                return [row[0] for row in rows]
-        except Exception:
-            if pattern == "*":
-                return ["600000.SH", "000001.SZ"]
+        like_pattern = None
+        if pattern.startswith("*."):
+            suffix = pattern[2:]
+            like_pattern = f"%.{suffix}"
+        elif "*" in pattern:
+            like_pattern = pattern.replace("*", "%")
+
+        if like_pattern is not None:
+            sql = f"SELECT {code_column} FROM {table_name} WHERE {code_column} LIKE %s ORDER BY {code_column}"
+            rows = self._db.execute(sql, (like_pattern,)) or []
+            return [row[0] for row in rows]
         return [pattern]
 
     def _batch_insert_steps(self, plan_info: PlanInfo, steps: List[dict]):
@@ -302,16 +346,37 @@ class Collector:
 
         if self.process_dir and not self.reader_enabled:
             for step in steps:
-                self._step_dao.insert_step(
-                    "jnl_code_period",
-                    plan_info.id,
-                    code=step["code"],
-                    period=step["period"],
-                    timeline_start=step["timeline_start"],
-                    timeline_end=step["timeline_end"],
-                    csv_file_path=step["csv_file_path"],
-                    status="pending",
-                )
+                if "timeline_date" in step:
+                    self._step_dao.insert_step(
+                        "jnl_timeline_period",
+                        plan_info.id,
+                        period=step["period"],
+                        timeline_date=step["timeline_date"],
+                        csv_file_path=step["csv_file_path"],
+                        status="pending",
+                    )
+                elif "freq" in step:
+                    self._step_dao.insert_step(
+                        "jnl_code_min",
+                        plan_info.id,
+                        code=step["code"],
+                        freq=step["freq"],
+                        timeline_start=step["timeline_start"],
+                        timeline_end=step["timeline_end"],
+                        csv_file_path=step["csv_file_path"],
+                        status="pending",
+                    )
+                else:
+                    self._step_dao.insert_step(
+                        "jnl_code_period",
+                        plan_info.id,
+                        code=step["code"],
+                        period=step["period"],
+                        timeline_start=step["timeline_start"],
+                        timeline_end=step["timeline_end"],
+                        csv_file_path=step["csv_file_path"],
+                        status="pending",
+                    )
             return
 
         if plan_info.matching_strategy == "code":
@@ -333,10 +398,10 @@ class Collector:
             )
 
     def _execute_loop(self, exec_ctx: ExecutionContext) -> dict:
-        if self.mode == "async" and self.async_mode in {"thread", "thread_pool"}:
+        if self.mode == "async" and self.concurrent and self.async_mode in {"thread", "thread_pool"}:
             return self._execute_async_thread_pool(exec_ctx)
         if self.mode == "async" and self.async_mode == "daemon":
-            return self._execute_process_only(exec_ctx, threaded=False)
+            return self._execute_process_only(exec_ctx, threaded=self.concurrent)
         return self._execute_sync(exec_ctx)
 
     def _execute_sync(self, exec_ctx: ExecutionContext) -> dict:
