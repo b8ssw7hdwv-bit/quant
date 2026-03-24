@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>量化数据采集系统 - 运维管理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3b82f6',
+                        secondary: '#10b981',
+                        warning: '#f59e0b',
+                        danger: '#ef4444',
+                        dark: '#1e293b',
+                        light: '#f8fafc'
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans SC', 'sans-serif'],
+                        serif: ['Noto Serif SC', 'serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .card-shadow {
+                box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            }
+            .transition-all-300 {
+                transition: all 300ms ease-in-out;
+            }
+            .bg-gradient-dark {
+                background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            }
+            .text-gradient {
+                background-clip: text;
+                -webkit-background-clip: text;
+                color: transparent;
+                background-image: linear-gradient(90deg, #3b82f6, #10b981);
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-screen">
+    <!-- 顶部导航栏 -->
+    <header class="bg-white dark:bg-gray-800 shadow-md fixed top-0 left-0 right-0 z-50">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <i class="fa fa-line-chart text-primary text-2xl"></i>
+                <h1 class="text-xl font-serif font-bold text-gradient">量化数据采集系统</h1>
+            </div>
+            <nav class="hidden md:flex space-x-6">
+                <a href="#dashboard" class="font-medium text-primary border-b-2 border-primary">仪表盘</a>
+                <a href="#scheduler" class="font-medium hover:text-primary transition-all-300">调度器</a>
+                <a href="#plan" class="font-medium hover:text-primary transition-all-300">采集计划</a>
+                <a href="#logs" class="font-medium hover:text-primary transition-all-300">日志管理</a>
+            </nav>
+            <div class="flex items-center space-x-4">
+                <button id="theme-toggle" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-all-300">
+                    <i class="fa fa-moon-o dark:hidden"></i>
+                    <i class="fa fa-sun-o hidden dark:block"></i>
+                </button>
+                <div class="relative">
+                    <button class="flex items-center space-x-2 p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-all-300">
+                        <i class="fa fa-user-circle text-lg"></i>
+                        <span class="hidden md:inline">管理员</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="container mx-auto px-4 pt-20 pb-10">
+        <!-- 仪表盘部分 -->
+        <section id="dashboard" class="mb-10">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-serif font-bold">系统仪表盘</h2>
+                <div class="flex space-x-2">
+                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300 flex items-center">
+                        <i class="fa fa-refresh mr-2"></i>刷新数据
+                    </button>
+                </div>
+            </div>
+
+            <!-- 状态卡片 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <!-- 计划总数 -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow transition-all-300 hover:shadow-lg">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-gray-500 dark:text-gray-400 font-medium">计划总数</h3>
+                        <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
+                            <i class="fa fa-calendar text-primary text-xl"></i>
+                        </div>
+                    </div>
+                    <div class="flex items-baseline">
+                        <span class="text-3xl font-bold">24</span>
+                        <span class="ml-2 text-green-500 text-sm font-medium">+2 本周</span>
+                    </div>
+                </div>
+
+                <!-- 运行中计划 -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow transition-all-300 hover:shadow-lg">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-gray-500 dark:text-gray-400 font-medium">运行中计划</h3>
+                        <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900 flex items-center justify-center">
+                            <i class="fa fa-play text-secondary text-xl"></i>
+                        </div>
+                    </div>
+                    <div class="flex items-baseline">
+                        <span class="text-3xl font-bold">8</span>
+                        <span class="ml-2 text-green-500 text-sm font-medium">3 正在执行</span>
+                    </div>
+                </div>
+
+                <!-- 待处理任务 -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow transition-all-300 hover:shadow-lg">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-gray-500 dark:text-gray-400 font-medium">待处理任务</h3>
+                        <div class="w-10 h-10 rounded-full bg-yellow-100 dark:bg-yellow-900 flex items-center justify-center">
+                            <i class="fa fa-clock-o text-warning text-xl"></i>
+                        </div>
+                    </div>
+                    <div class="flex items-baseline">
+                        <span class="text-3xl font-bold">156</span>
+                        <span class="ml-2 text-yellow-500 text-sm font-medium">+24 今日</span>
+                    </div>
+                </div>
+
+                <!-- 错误任务 -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow transition-all-300 hover:shadow-lg">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-gray-500 dark:text-gray-400 font-medium">错误任务</h3>
+                        <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900 flex items-center justify-center">
+                            <i class="fa fa-exclamation-circle text-danger text-xl"></i>
+                        </div>
+                    </div>
+                    <div class="flex items-baseline">
+                        <span class="text-3xl font-bold">5</span>
+                        <span class="ml-2 text-red-500 text-sm font-medium">2 今日</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 图表部分 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                <!-- 计划状态分布 -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
+                    <h3 class="text-lg font-medium mb-4">计划状态分布</h3>
+                    <div class="h-64">
+                        <canvas id="planStatusChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 任务执行趋势 -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
+                    <h3 class="text-lg font-medium mb-4">任务执行趋势</h3>
+                    <div class="h-64">
+                        <canvas id="taskTrendChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 调度器部分 -->
+        <section id="scheduler" class="mb-10">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-serif font-bold">调度器管理</h2>
+                <div class="flex space-x-2">
+                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300 flex items-center">
+                        <i class="fa fa-plus mr-2"></i>添加任务
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
+                <div class="mb-6">
+                    <div class="flex flex-wrap gap-4">
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">任务名称</label>
+                            <input type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">状态</label>
+                            <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                                <option value="">全部</option>
+                                <option value="running">运行中</option>
+                                <option value="paused">已暂停</option>
+                                <option value="error">错误</option>
+                            </select>
+                        </div>
+                        <div class="flex items-end">
+                            <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300">
+                                <i class="fa fa-search mr-2"></i>查询
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                        <thead>
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">任务ID</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">任务名称</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">调度表达式</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">下次执行时间</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">状态</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                            <!-- 模拟数据 -->
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">job_001</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">股票历史日K采集</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">0 17 * * *</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-24 17:00:00</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">运行中</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <button class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-pause"></i></button>
+                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">job_002</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">财务数据采集</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">0 1 * * 1</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-27 01:00:00</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">运行中</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <button class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-pause"></i></button>
+                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">job_003</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">指数数据采集</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">0 18 * * *</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-24 18:00:00</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">已暂停</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <button class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-play"></i></button>
+                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- 分页 -->
+                <div class="flex justify-between items-center mt-6">
+                    <div class="text-sm text-gray-500 dark:text-gray-400">
+                        显示 1-3 条，共 10 条
+                    </div>
+                    <div class="flex space-x-1">
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50" disabled>
+                            <i class="fa fa-chevron-left"></i>
+                        </button>
+                        <button class="px-3 py-1 border border-primary bg-primary text-white rounded-md">1</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">2</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">3</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
+                            <i class="fa fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 采集计划部分 -->
+        <section id="plan" class="mb-10">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-serif font-bold">采集计划管理</h2>
+                <div class="flex space-x-2">
+                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300 flex items-center">
+                        <i class="fa fa-plus mr-2"></i>创建计划
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
+                <div class="mb-6">
+                    <div class="flex flex-wrap gap-4">
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">计划名称</label>
+                            <input type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">数据源</label>
+                            <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                                <option value="">全部</option>
+                                <option value="tushare">Tushare</option>
+                                <option value="baostock">Baostock</option>
+                            </select>
+                        </div>
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">状态</label>
+                            <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                                <option value="">全部</option>
+                                <option value="initializing">初始化</option>
+                                <option value="running">运行中</option>
+                                <option value="finished">已完成</option>
+                            </select>
+                        </div>
+                        <div class="flex items-end">
+                            <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300">
+                                <i class="fa fa-search mr-2"></i>查询
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                        <thead>
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">计划ID</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">计划名称</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">数据源</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">业务类型</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">匹配策略</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">状态</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">创建时间</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                            <!-- 模拟数据 -->
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">股票历史日K时间线追溯_今年</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">tushare</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">行情</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">timeline</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">运行中</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-20 10:00:00</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <a href="#logs" class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-eye"></i> 查看日志</a>
+                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">财务数据采集_季度</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">tushare</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">财务</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">code</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">已完成</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-15 09:00:00</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <a href="#logs" class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-eye"></i> 查看日志</a>
+                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">3</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">指数数据采集</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">baostock</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">行情</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">timeline</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">初始化</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-24 14:00:00</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <a href="#logs" class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-eye"></i> 查看日志</a>
+                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- 分页 -->
+                <div class="flex justify-between items-center mt-6">
+                    <div class="text-sm text-gray-500 dark:text-gray-400">
+                        显示 1-3 条，共 24 条
+                    </div>
+                    <div class="flex space-x-1">
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50" disabled>
+                            <i class="fa fa-chevron-left"></i>
+                        </button>
+                        <button class="px-3 py-1 border border-primary bg-primary text-white rounded-md">1</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">2</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">3</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
+                            <i class="fa fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 日志管理部分 -->
+        <section id="logs" class="mb-10">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-serif font-bold">日志管理</h2>
+                <div class="flex space-x-2">
+                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300 flex items-center">
+                        <i class="fa fa-download mr-2"></i>导出日志
+                    </button>
+                </div>
+            </div>
+
+            <!-- 日志类型切换 -->
+            <div class="mb-6 flex border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+                <button class="flex-1 py-2 px-4 bg-primary text-white font-medium">时间线日志</button>
+                <button class="flex-1 py-2 px-4 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">编码周期日志</button>
+                <button class="flex-1 py-2 px-4 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">编码分钟日志</button>
+            </div>
+
+            <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
+                <div class="mb-6">
+                    <div class="flex flex-wrap gap-4">
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">计划ID</label>
+                            <input type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">状态</label>
+                            <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                                <option value="">全部</option>
+                                <option value="pending">待处理</option>
+                                <option value="processing">处理中</option>
+                                <option value="done">已完成</option>
+                                <option value="error">错误</option>
+                            </select>
+                        </div>
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">日期范围</label>
+                            <input type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary" placeholder="2026-03-01 至 2026-03-24">
+                        </div>
+                        <div class="flex items-end">
+                            <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300">
+                                <i class="fa fa-search mr-2"></i>查询
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                        <thead>
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">日志ID</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">计划ID</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">周期</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">时间</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">状态</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">读取记录</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">写入记录</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                            <!-- 模拟数据 -->
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">D</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-23</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">已完成</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">244</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">244</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">D</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-22</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">已完成</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">244</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">244</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">3</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">D</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-21</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">错误</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">0</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">0</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">4</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">D</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-20</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">处理中</span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">120</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">0</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- 分页 -->
+                <div class="flex justify-between items-center mt-6">
+                    <div class="text-sm text-gray-500 dark:text-gray-400">
+                        显示 1-4 条，共 156 条
+                    </div>
+                    <div class="flex space-x-1">
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50" disabled>
+                            <i class="fa fa-chevron-left"></i>
+                        </button>
+                        <button class="px-3 py-1 border border-primary bg-primary text-white rounded-md">1</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">2</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">3</button>
+                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
+                            <i class="fa fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 py-6">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="mb-4 md:mb-0">
+                    <p class="text-sm text-gray-500 dark:text-gray-400">© 2026 量化数据采集系统. 保留所有权利.</p>
+                </div>
+                <div class="flex space-x-4">
+                    <a href="#" class="text-gray-500 dark:text-gray-400 hover:text-primary transition-all-300">
+                        <i class="fa fa-documentation"></i> 文档
+                    </a>
+                    <a href="#" class="text-gray-500 dark:text-gray-400 hover:text-primary transition-all-300">
+                        <i class="fa fa-question-circle"></i> 帮助
+                    </a>
+                    <a href="#" class="text-gray-500 dark:text-gray-400 hover:text-primary transition-all-300">
+                        <i class="fa fa-envelope"></i> 联系我们
+                    </a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 脚本 -->
+    <script>
+        // API基础URL
+        const API_BASE_URL = 'http://localhost:8001/api';
+
+        // 状态管理
+        const state = {
+            scheduler: {
+                page: 1,
+                pageSize: 10,
+                filters: {
+                    task_name: '',
+                    status: ''
+                }
+            },
+            plans: {
+                page: 1,
+                pageSize: 10,
+                filters: {
+                    plan_name: '',
+                    source: '',
+                    status: ''
+                }
+            },
+            logs: {
+                page: 1,
+                pageSize: 10,
+                filters: {
+                    plan_id: null,
+                    status: '',
+                    start_date: '',
+                    end_date: '',
+                    log_type: 'timeline'
+                }
+            }
+        };
+
+        // 主题切换
+        document.getElementById('theme-toggle').addEventListener('click', function() {
+            document.documentElement.classList.toggle('dark');
+        });
+
+        // 平滑滚动
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                document.querySelector(this.getAttribute('href')).scrollIntoView({
+                    behavior: 'smooth'
+                });
+            });
+        });
+
+        // 加载仪表盘数据
+        async function loadDashboardData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/dashboard`);
+                const data = await response.json();
+                
+                // 更新状态卡片
+                document.querySelector('.text-3xl.font-bold').textContent = data.plan_count;
+                document.querySelectorAll('.text-3xl.font-bold')[1].textContent = data.running_plan_count;
+                document.querySelectorAll('.text-3xl.font-bold')[2].textContent = data.pending_tasks;
+                document.querySelectorAll('.text-3xl.font-bold')[3].textContent = data.error_tasks;
+                
+                // 更新计划状态分布图表
+                updatePlanStatusChart(data.status_distribution);
+                
+                // 更新任务执行趋势图表
+                updateTaskTrendChart(data.trend_data);
+            } catch (error) {
+                console.error('加载仪表盘数据失败:', error);
+            }
+        }
+
+        // 更新计划状态分布图表
+        function updatePlanStatusChart(statusDistribution) {
+            const ctx = document.getElementById('planStatusChart').getContext('2d');
+            const labels = Object.keys(statusDistribution);
+            const values = Object.values(statusDistribution);
+            
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: [
+                            '#10b981',
+                            '#3b82f6',
+                            '#f59e0b',
+                            '#ef4444'
+                        ],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        // 更新任务执行趋势图表
+        function updateTaskTrendChart(trendData) {
+            const ctx = document.getElementById('taskTrendChart').getContext('2d');
+            
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: trendData.dates,
+                    datasets: [{
+                        label: '完成任务',
+                        data: trendData.completed,
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }, {
+                        label: '错误任务',
+                        data: trendData.error,
+                        borderColor: '#ef4444',
+                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        // 加载调度器任务
+        async function loadSchedulerTasks() {
+            try {
+                const { page, pageSize, filters } = state.scheduler;
+                let url = `${API_BASE_URL}/scheduler?page=${page}&page_size=${pageSize}`;
+                
+                if (filters.task_name) {
+                    url += `&task_name=${encodeURIComponent(filters.task_name)}`;
+                }
+                if (filters.status) {
+                    url += `&status=${encodeURIComponent(filters.status)}`;
+                }
+                
+                const response = await fetch(url);
+                const result = await response.json();
+                const tasks = result.data;
+                const total = result.total;
+                
+                const tbody = document.querySelector('#scheduler table tbody');
+                tbody.innerHTML = '';
+                
+                tasks.forEach(task => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300';
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${task.id}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">${task.name}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${task.cron}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${task.next_run_time}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${task.status === 'running' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : task.status === 'paused' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'}">${task.status === 'running' ? '运行中' : task.status === 'paused' ? '已暂停' : '错误'}</span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <button class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-${task.status === 'running' ? 'pause' : 'play'}"></i></button>
+                            <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+                
+                // 更新分页信息
+                updatePaginationInfo('#scheduler', page, pageSize, total);
+                
+                // 更新分页按钮状态
+                updatePaginationButtons('#scheduler', page, pageSize, total);
+            } catch (error) {
+                console.error('加载调度器任务失败:', error);
+            }
+        }
+
+        // 加载采集计划
+        async function loadPlans() {
+            try {
+                const { page, pageSize, filters } = state.plans;
+                let url = `${API_BASE_URL}/plans?page=${page}&page_size=${pageSize}`;
+                
+                if (filters.plan_name) {
+                    url += `&plan_name=${encodeURIComponent(filters.plan_name)}`;
+                }
+                if (filters.source) {
+                    url += `&source=${encodeURIComponent(filters.source)}`;
+                }
+                if (filters.status) {
+                    url += `&status=${encodeURIComponent(filters.status)}`;
+                }
+                
+                const response = await fetch(url);
+                const result = await response.json();
+                const plans = result.data;
+                const total = result.total;
+                
+                const tbody = document.querySelector('#plan table tbody');
+                tbody.innerHTML = '';
+                
+                plans.forEach(plan => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300';
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.id}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">${plan.name}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.source}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.business_type}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.matching_strategy}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${plan.status === 'running' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : plan.status === 'finished' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'}">${plan.status === 'running' ? '运行中' : plan.status === 'finished' ? '已完成' : '初始化'}</span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.created_at ? new Date(plan.created_at).toLocaleString() : '-'}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <a href="#logs" class="text-primary hover:text-blue-700 mr-3" onclick="loadLogs(${plan.id})"><i class="fa fa-eye"></i> 查看日志</a>
+                            <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+                
+                // 更新分页信息
+                updatePaginationInfo('#plan', page, pageSize, total);
+                
+                // 更新分页按钮状态
+                updatePaginationButtons('#plan', page, pageSize, total);
+            } catch (error) {
+                console.error('加载采集计划失败:', error);
+            }
+        }
+
+        // 加载日志
+        async function loadLogs(planId = null) {
+            try {
+                const { page, pageSize, filters } = state.logs;
+                let url = `${API_BASE_URL}/logs?page=${page}&page_size=${pageSize}&log_type=${filters.log_type}`;
+                
+                if (planId) {
+                    url += `&plan_id=${planId}`;
+                    state.logs.filters.plan_id = planId;
+                } else if (filters.plan_id) {
+                    url += `&plan_id=${filters.plan_id}`;
+                }
+                
+                if (filters.status) {
+                    url += `&status=${encodeURIComponent(filters.status)}`;
+                }
+                if (filters.start_date && filters.end_date) {
+                    url += `&start_date=${encodeURIComponent(filters.start_date)}&end_date=${encodeURIComponent(filters.end_date)}`;
+                }
+                
+                const response = await fetch(url);
+                const result = await response.json();
+                const logs = result.data;
+                const total = result.total;
+                
+                const tbody = document.querySelector('#logs table tbody');
+                tbody.innerHTML = '';
+                
+                logs.forEach(log => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300';
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.id}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.plan_id}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.period || '-'}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.timeline_date || (log.timeline_start ? new Date(log.timeline_start).toLocaleDateString() : '-')}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${log.status === 'done' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : log.status === 'processing' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : log.status === 'error' ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'}">${log.status === 'done' ? '已完成' : log.status === 'processing' ? '处理中' : log.status === 'error' ? '错误' : '待处理'}</span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.record_read}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.record_write}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+                
+                // 更新分页信息
+                updatePaginationInfo('#logs', page, pageSize, total);
+                
+                // 更新分页按钮状态
+                updatePaginationButtons('#logs', page, pageSize, total);
+            } catch (error) {
+                console.error('加载日志失败:', error);
+            }
+        }
+
+        // 页面加载完成后加载数据
+        document.addEventListener('DOMContentLoaded', function() {
+            loadDashboardData();
+            loadSchedulerTasks();
+            loadPlans();
+            loadLogs();
+            
+            // 绑定调度器查询按钮事件
+            const schedulerSearchBtn = document.querySelector('#scheduler button:has(.fa-search)');
+            if (schedulerSearchBtn) {
+                schedulerSearchBtn.addEventListener('click', function() {
+                    state.scheduler.page = 1;
+                    state.scheduler.filters.task_name = document.querySelector('#scheduler input[type="text"]').value;
+                    state.scheduler.filters.status = document.querySelector('#scheduler select').value;
+                    loadSchedulerTasks();
+                });
+            }
+            
+            // 绑定计划查询按钮事件
+            const planSearchBtn = document.querySelector('#plan button:has(.fa-search)');
+            if (planSearchBtn) {
+                planSearchBtn.addEventListener('click', function() {
+                    state.plans.page = 1;
+                    state.plans.filters.plan_name = document.querySelectorAll('#plan input[type="text"]')[0].value;
+                    state.plans.filters.source = document.querySelectorAll('#plan select')[0].value;
+                    state.plans.filters.status = document.querySelectorAll('#plan select')[1].value;
+                    loadPlans();
+                });
+            }
+            
+            // 绑定日志查询按钮事件
+            const logSearchBtn = document.querySelector('#logs button:has(.fa-search)');
+            if (logSearchBtn) {
+                logSearchBtn.addEventListener('click', function() {
+                    state.logs.page = 1;
+                    state.logs.filters.plan_id = document.querySelector('#logs input[type="text"]').value || null;
+                    state.logs.filters.status = document.querySelector('#logs select').value;
+                    const dateRange = document.querySelectorAll('#logs input[type="text"]')[1].value;
+                    if (dateRange) {
+                        const [start, end] = dateRange.split(' 至 ');
+                        state.logs.filters.start_date = start;
+                        state.logs.filters.end_date = end;
+                    } else {
+                        state.logs.filters.start_date = '';
+                        state.logs.filters.end_date = '';
+                    }
+                    loadLogs();
+                });
+            }
+            
+            // 绑定分页按钮事件
+            bindPaginationEvents();
+        });
+
+        // 更新分页信息
+        function updatePaginationInfo(sectionSelector, page, pageSize, total) {
+            const section = document.querySelector(sectionSelector);
+            if (!section) return;
+            
+            const paginationInfo = section.querySelector('.text-sm.text-gray-500');
+            if (paginationInfo) {
+                const start = (page - 1) * pageSize + 1;
+                const end = Math.min(page * pageSize, total);
+                paginationInfo.textContent = `显示 ${start}-${end} 条，共 ${total} 条`;
+            }
+        }
+
+        // 更新分页按钮状态
+        function updatePaginationButtons(sectionSelector, page, pageSize, total) {
+            const section = document.querySelector(sectionSelector);
+            if (!section) return;
+            
+            const pagination = section.querySelector('.flex.space-x-1');
+            if (!pagination) return;
+            
+            const buttons = pagination.querySelectorAll('button');
+            if (buttons.length < 5) return; // 确保有足够的按钮
+            
+            // 上一页按钮
+            const prevButton = buttons[0];
+            if (page === 1) {
+                prevButton.disabled = true;
+                prevButton.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                prevButton.disabled = false;
+                prevButton.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+            
+            // 下一页按钮
+            const nextButton = buttons[buttons.length - 1];
+            const totalPages = Math.ceil(total / pageSize);
+            if (page >= totalPages) {
+                nextButton.disabled = true;
+                nextButton.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                nextButton.disabled = false;
+                nextButton.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        // 绑定分页按钮事件
+        function bindPaginationEvents() {
+            // 调度器分页
+            const schedulerPagination = document.querySelector('#scheduler .flex.space-x-1');
+            if (schedulerPagination) {
+                schedulerPagination.querySelectorAll('button').forEach(button => {
+                    button.addEventListener('click', function() {
+                        const text = this.textContent.trim();
+                        if (text === '«') {
+                            if (state.scheduler.page > 1) {
+                                state.scheduler.page--;
+                                loadSchedulerTasks();
+                            }
+                        } else if (text === '»') {
+                            state.scheduler.page++;
+                            loadSchedulerTasks();
+                        } else {
+                            const pageNum = parseInt(text);
+                            if (!isNaN(pageNum)) {
+                                state.scheduler.page = pageNum;
+                                loadSchedulerTasks();
+                            }
+                        }
+                    });
+                });
+            }
+            
+            // 计划分页
+            const planPagination = document.querySelector('#plan .flex.space-x-1');
+            if (planPagination) {
+                planPagination.querySelectorAll('button').forEach(button => {
+                    button.addEventListener('click', function() {
+                        const text = this.textContent.trim();
+                        if (text === '«') {
+                            if (state.plans.page > 1) {
+                                state.plans.page--;
+                                loadPlans();
+                            }
+                        } else if (text === '»') {
+                            state.plans.page++;
+                            loadPlans();
+                        } else {
+                            const pageNum = parseInt(text);
+                            if (!isNaN(pageNum)) {
+                                state.plans.page = pageNum;
+                                loadPlans();
+                            }
+                        }
+                    });
+                });
+            }
+            
+            // 日志分页
+            const logPagination = document.querySelector('#logs .flex.space-x-1');
+            if (logPagination) {
+                logPagination.querySelectorAll('button').forEach(button => {
+                    button.addEventListener('click', function() {
+                        const text = this.textContent.trim();
+                        if (text === '«') {
+                            if (state.logs.page > 1) {
+                                state.logs.page--;
+                                loadLogs();
+                            }
+                        } else if (text === '»') {
+                            state.logs.page++;
+                            loadLogs();
+                        } else {
+                            const pageNum = parseInt(text);
+                            if (!isNaN(pageNum)) {
+                                state.logs.page = pageNum;
+                                loadLogs();
+                            }
+                        }
+                    });
+                });
+            }
+        }
+
+        // 刷新按钮事件
+        document.querySelector('button:has(.fa-refresh)').addEventListener('click', function() {
+            loadDashboardData();
+        });
+
+        // 日志类型切换
+        document.querySelectorAll('#logs .flex.border button').forEach(button => {
+            button.addEventListener('click', function() {
+                // 移除所有按钮的选中状态
+                document.querySelectorAll('#logs .flex.border button').forEach(btn => {
+                    btn.classList.remove('bg-primary', 'text-white');
+                    btn.classList.add('bg-white', 'dark:bg-gray-800', 'hover:bg-gray-50', 'dark:hover:bg-gray-700');
+                });
+                
+                // 添加当前按钮的选中状态
+                this.classList.remove('bg-white', 'dark:bg-gray-800', 'hover:bg-gray-50', 'dark:hover:bg-gray-700');
+                this.classList.add('bg-primary', 'text-white');
+                
+                // 加载对应类型的日志
+                let logType = 'timeline';
+                if (this.textContent.includes('编码周期')) {
+                    logType = 'code_period';
+                } else if (this.textContent.includes('编码分钟')) {
+                    logType = 'code_min';
+                }
+                
+                state.logs.filters.log_type = logType;
+                loadLogs();
+            });
+        });
+    </script>
+</body>
+</html>
