@@ -1,67 +1,80 @@
-"""Baostock Reader实现"""
+"""
+Baostock Reader 实现
+
+基于模板方法模式，只实现 _read_internal 核心逻辑
+"""
 import baostock as bs
 import pandas as pd
+import logging
+from typing import Dict, Any
 
 from ..base import BaseReader
-from ...context import ExecutionContext
+from ...context import ExecutionContext, PlanInfo
+from ...exceptions import DataSourceError
+
+logger = logging.getLogger(__name__)
 
 
 class BaostockReader(BaseReader):
-    """Baostock数据读取器"""
-
+    """
+    Baostock 数据读取器
+    
+    使用模板方法模式：
+    - read() 方法由父类实现（包含重试/流控/Mock）
+    - 子类只需实现 _read_internal() 核心逻辑
+    """
+    
     _logged_in = False
 
     def __init__(self, source: str, reader_type: str, config: dict):
         super().__init__(source, reader_type, config)
+        
+        # Baostock 登录（只在非 Mock 模式下）
         if not self.mock_mode and not BaostockReader._logged_in:
-            login_result = bs.login()
-            error_code = getattr(login_result, "error_code", "0")
-            if isinstance(error_code, str) and error_code not in {"0", ""}:
-                raise RuntimeError(f"Baostock login failed: {login_result.error_msg}")
-            BaostockReader._logged_in = True
+            try:
+                login_result = bs.login()
+                error_code = getattr(login_result, "error_code", "0")
+                if isinstance(error_code, str) and error_code not in {"0", ""}:
+                    raise DataSourceError(f"Baostock login failed: {login_result.error_msg}")
+                BaostockReader._logged_in = True
+                logger.info("Baostock login successful")
+            except Exception as e:
+                logger.error(f"Baostock login failed: {e}")
+                raise
 
-    def read(self, exec_ctx: ExecutionContext) -> None:
-        reader_step_ctx = exec_ctx.begin_step()
-        if reader_step_ctx is None:
-            return
-
-        step_info = reader_step_ctx.get_step_info()
-        params = self._build_params(step_info)
-
-        try:
-            if self.mock_mode:
-                df = self._read_from_mock(params, exec_ctx.get_plan(), date_key="date")
-            else:
-                df = self._call_with_retry(lambda: self._read_remote(params))
-            self._finalize_read(exec_ctx, reader_step_ctx, df)
-        except Exception as exc:
-            reader_step_ctx.fail(str(exc))
-            raise
-
-    def _build_params(self, step_info) -> dict:
-        params = {}
-        if step_info.code:
-            params["code"] = step_info.code
-        if step_info.period:
-            params["period"] = step_info.period
-        if step_info.freq:
-            params["freq"] = step_info.freq
-        if step_info.timeline_date:
-            params["date"] = step_info.timeline_date.strftime("%Y-%m-%d")
-        if step_info.timeline_start:
-            params["start_date"] = step_info.timeline_start.strftime("%Y-%m-%d")
-        if step_info.timeline_end:
-            params["end_date"] = step_info.timeline_end.strftime("%Y-%m-%d")
-        return params
-
-    def _read_remote(self, params: dict) -> pd.DataFrame:
+    def _read_internal(self, params: Dict[str, Any]) -> pd.DataFrame:
+        """
+        实际数据读取逻辑（实现父类抽象方法）
+        
+        只负责调用 Baostock API，不包含：
+        - 重试逻辑（父类 _read_with_retry 处理）
+        - 流控（父类 read 方法处理）
+        - Mock 模式（父类 read 方法处理）
+        
+        Args:
+            params: 请求参数
+            
+        Returns:
+            pd.DataFrame: 读取的数据
+        """
         if self.reader_type == "daily_stock":
-            return self.read_daily_stock(params)
-        if self.reader_type == "daily_index":
-            return self.read_daily_index(params)
-        return pd.DataFrame()
+            return self._read_daily_stock(params)
+        elif self.reader_type == "daily_index":
+            return self._read_daily_index(params)
+        else:
+            logger.warning(f"Unknown reader type: {self.reader_type}")
+            return pd.DataFrame()
 
-    def read_daily_stock(self, params: dict) -> pd.DataFrame:
+    def _read_daily_stock(self, params: Dict[str, Any]) -> pd.DataFrame:
+        """
+        读取股票日线行情
+        
+        Args:
+            params: 请求参数
+            
+        Returns:
+            pd.DataFrame
+        """
         rs = bs.query_history_k_data_plus(
             code=params.get("code"),
             fields="date,code,open,high,low,close,preclose,volume,amount,adjustflag,turn,tradestatus,pctChg,peTTM,pbMRQ,psTTM,pcfNcfTTM,isST",
@@ -72,7 +85,16 @@ class BaostockReader(BaseReader):
         )
         return self._rows_to_dataframe(rs)
 
-    def read_daily_index(self, params: dict) -> pd.DataFrame:
+    def _read_daily_index(self, params: Dict[str, Any]) -> pd.DataFrame:
+        """
+        读取指数日线行情
+        
+        Args:
+            params: 请求参数
+            
+        Returns:
+            pd.DataFrame
+        """
         rs = bs.query_history_k_data_plus(
             code=params.get("code", "sh.000001"),
             fields="date,code,open,high,low,close,preclose,volume,amount,pctChg",
@@ -85,9 +107,35 @@ class BaostockReader(BaseReader):
 
     @staticmethod
     def _rows_to_dataframe(rs) -> pd.DataFrame:
+        """
+        将 Baostock 结果转换为 DataFrame
+        
+        Args:
+            rs: Baostock 查询结果
+            
+        Returns:
+            pd.DataFrame
+        """
         if getattr(rs, "error_code", "0") not in {"0", 0}:
-            raise RuntimeError(getattr(rs, "error_msg", "Baostock query failed"))
+            raise DataSourceError(
+                f"Baostock query failed: {getattr(rs, 'error_msg', 'Unknown error')}",
+                details={"error_code": getattr(rs, "error_code", "unknown")}
+            )
+        
         rows = []
         while rs.next():
             rows.append(rs.get_row_data())
+        
         return pd.DataFrame(rows, columns=rs.fields) if rows else pd.DataFrame()
+
+    def _read_from_mock(self, params: dict, plan_info: PlanInfo, date_key: str = "date") -> pd.DataFrame:
+        """从 Mock 目录读取文件（覆盖父类方法）"""
+        return super()._read_from_mock(params, plan_info, date_key)
+
+    @classmethod
+    def logout(cls):
+        """登出 Baostock"""
+        if cls._logged_in:
+            bs.logout()
+            cls._logged_in = False
+            logger.info("Baostock logout successful")

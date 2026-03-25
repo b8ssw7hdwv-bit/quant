@@ -1,10 +1,22 @@
-"""数据库访问层"""
+"""数据库访问层
+
+支持连接池、批量操作、事务管理
+"""
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Dict, Iterable, Optional, List
+import logging
 
 import psycopg2
+from psycopg2 import pool
+from psycopg2.extras import execute_batch
+
+logger = logging.getLogger(__name__)
+
+
+# 全局连接池缓存（相同配置共享连接池）
+_connection_pools: Dict[str, pool.SimpleConnectionPool] = {}
 
 
 @dataclass
@@ -39,22 +51,68 @@ class DbConfig:
             "user": self.user,
             "password": self.password,
         }
+    
+    def _pool_key(self) -> str:
+        """生成连接池唯一键"""
+        return f"{self.host}:{self.port}:{self.database}:{self.user}"
 
 
 class Database:
-    """数据库连接管理器"""
+    """
+    数据库连接管理器（带连接池）
+    
+    使用示例:
+        db = Database(config)
+        
+        # 方式 1: 使用上下文管理器
+        with db.get_cursor() as cursor:
+            cursor.execute("SELECT * FROM table")
+            results = cursor.fetchall()
+        
+        # 方式 2: 直接使用 execute 方法
+        results = db.execute("SELECT * FROM table")
+        
+        # 方式 3: 批量操作
+        db.execute_batch("INSERT INTO table VALUES (%s, %s)", data_list)
+    """
 
     def __init__(self, config: dict):
         self._config = DbConfig.from_dict(config)
+        self._pool_key = self._config._pool_key()
+        self._init_pool()
+    
+    def _init_pool(self):
+        """初始化连接池（单例模式，相同配置共享）"""
+        if self._pool_key in _connection_pools:
+            self._pool = _connection_pools[self._pool_key]
+            logger.debug(f"Using existing connection pool: {self._pool_key}")
+        else:
+            try:
+                self._pool = pool.SimpleConnectionPool(
+                    minconn=self._config.pool_min,
+                    maxconn=self._config.pool_max,
+                    **self._config.to_dict()
+                )
+                _connection_pools[self._pool_key] = self._pool
+                logger.info(f"Created new connection pool: {self._pool_key} (min={self._config.pool_min}, max={self._config.pool_max})")
+            except Exception as e:
+                logger.error(f"Failed to create connection pool: {e}")
+                raise
 
     @property
     def config(self) -> dict:
         return self._config.to_dict()
+    
+    def close_all(self):
+        """关闭所有连接（用于程序退出）"""
+        if hasattr(self, '_pool') and self._pool:
+            self._pool.closeall()
+            logger.info(f"Closed all connections for pool: {self._pool_key}")
 
     @contextmanager
     def get_connection(self):
-        """获取数据库连接的上下文管理器"""
-        conn = psycopg2.connect(**self._config.to_dict())
+        """获取数据库连接的上下文管理器（从连接池获取）"""
+        conn = self._pool.getconn()
         try:
             yield conn
             conn.commit()
@@ -62,7 +120,7 @@ class Database:
             conn.rollback()
             raise
         finally:
-            conn.close()
+            self._pool.putconn(conn)
 
     @contextmanager
     def get_cursor(self, cursor_factory=None):
@@ -82,9 +140,10 @@ class Database:
             return None
 
     def execute_many(self, sql: str, params_list: Iterable[tuple]) -> int:
+        """批量执行 SQL（使用 execute_batch，性能更好）"""
         with self.get_cursor() as cursor:
-            cursor.executemany(sql, list(params_list))
-            return cursor.rowcount
+            execute_batch(cursor, sql, params_list, page_size=1000)
+            return cursor.rowcount or 0
 
     def execute_one(self, sql: str, params: tuple = None) -> Optional[tuple]:
         with self.get_cursor() as cursor:
@@ -219,12 +278,26 @@ class PlanDao:
 
 class StepDao:
     """jnl_* 步骤表数据访问"""
+    
+    # 允许的表名白名单（防止 SQL 注入）
+    VALID_TABLES = frozenset({
+        'jnl_timeline_period',
+        'jnl_code_period',
+        'jnl_code_min'
+    })
 
     def __init__(self, database: Database):
         self._db = database
+    
+    def _validate_table_name(self, table_name: str) -> str:
+        """验证表名（防止 SQL 注入）"""
+        if table_name not in self.VALID_TABLES:
+            raise ValueError(f"Invalid table name: {table_name}. Must be one of {self.VALID_TABLES}")
+        return table_name
 
     def claim_step(self, plan_id: int, table_name: str, max_retries: int = 3) -> Optional[Dict[str, Any]]:
         """原子性获取并锁定一个待处理步骤"""
+        table_name = self._validate_table_name(table_name)
         sql = f"""
             WITH candidate AS (
                 SELECT id
@@ -337,6 +410,54 @@ class StepDao:
         fields_sql = ",".join(fields)
         sql = f"INSERT INTO {table_name} ({fields_sql}) VALUES ({placeholders}) ON CONFLICT DO NOTHING"
         self._db.execute(sql, tuple(values))
+    
+    def batch_insert_steps(self, table_name: str, plan_id: int, steps: List[Dict[str, Any]]) -> int:
+        """
+        批量插入步骤（高性能）
+        
+        Args:
+            table_name: 表名
+            plan_id: 计划 ID
+            steps: 步骤列表
+            
+        Returns:
+            插入的记录数
+        """
+        if not steps:
+            return 0
+        
+        table_name = self._validate_table_name(table_name)
+        
+        # 获取所有字段名
+        all_fields = set()
+        for step in steps:
+            all_fields.update(step.keys())
+        all_fields.add('plan_id')
+        
+        fields = sorted(all_fields)
+        fields_sql = ",".join(fields)
+        placeholders = ",".join(["%s"] * len(fields))
+        
+        # 构建参数列表
+        params_list = []
+        for step in steps:
+            row = []
+            for field in fields:
+                if field == 'plan_id':
+                    row.append(plan_id)
+                else:
+                    row.append(step.get(field))
+            params_list.append(tuple(row))
+        
+        sql = f"""
+            INSERT INTO {table_name} ({fields_sql}) 
+            VALUES ({placeholders})
+            ON CONFLICT DO NOTHING
+        """
+        
+        with self._db.get_cursor() as cursor:
+            execute_batch(cursor, sql, params_list, page_size=1000)
+            return cursor.rowcount or len(steps)
 
     def get_all_trading_days(self) -> List[date]:
         rows = self._db.execute("SELECT cal_date FROM t_trading_calendar WHERE is_trading_day = true") or []

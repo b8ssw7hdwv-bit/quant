@@ -340,11 +340,13 @@ class Collector:
         return [pattern]
 
     def _batch_insert_steps(self, plan_info: PlanInfo, steps: List[dict]):
+        """批量插入步骤（使用高性能批量插入）"""
         trading_days = set()
         if plan_info.business_type == "行情" and plan_info.matching_strategy == "timeline":
             trading_days = set(self._step_dao.get_all_trading_days())
 
         if self.process_dir and not self.reader_enabled:
+            # 处理文件模式
             for step in steps:
                 if "timeline_date" in step:
                     self._step_dao.insert_step(
@@ -380,22 +382,23 @@ class Collector:
             return
 
         if plan_info.matching_strategy == "code":
+            # 代码模式：使用批量插入
             table_name = "jnl_code_min" if plan_info.timeline_cut_strategy.endswith("m") else "jnl_code_period"
             for step in steps:
-                payload = {"status": "pending", **step}
-                self._step_dao.insert_step(table_name, plan_info.id, **payload)
+                step["status"] = "pending"
+            self._step_dao.batch_insert_steps(table_name, plan_info.id, steps)
             return
 
+        # 时间线模式：使用批量插入（过滤非交易日）
+        steps_to_insert = []
         for step in steps:
             if plan_info.business_type == "行情" and trading_days and step["timeline_date"] not in trading_days:
                 continue
-            self._step_dao.insert_step(
-                "jnl_timeline_period",
-                plan_info.id,
-                period=step["period"],
-                timeline_date=step["timeline_date"],
-                status="pending",
-            )
+            step_with_status = {**step, "status": "pending"}
+            steps_to_insert.append(step_with_status)
+        
+        if steps_to_insert:
+            self._step_dao.batch_insert_steps("jnl_timeline_period", plan_info.id, steps_to_insert)
 
     def _execute_loop(self, exec_ctx: ExecutionContext) -> dict:
         if self.mode == "async" and self.concurrent and self.async_mode in {"thread", "thread_pool"}:
@@ -421,7 +424,7 @@ class Collector:
                     exec_ctx.end_step()
 
                 result["total"] += 1
-                self._process_internal_step(internal)
+                self._process_internal_step(exec_ctx, internal)
                 result["success"] += 1
             except Exception as exc:
                 logger.error("Step failed: %s", exc)
@@ -448,7 +451,7 @@ class Collector:
                     exec_ctx.end_step()
 
                 result["total"] += 1
-                futures.add(executor.submit(self._process_internal_step, internal))
+                futures.add(executor.submit(self._process_internal_step, exec_ctx, internal))
 
                 if len(futures) >= max_workers:
                     done, futures = wait(futures, return_when=FIRST_COMPLETED)
@@ -470,14 +473,15 @@ class Collector:
     def _execute_process_only(self, exec_ctx: ExecutionContext, threaded: bool = False) -> dict:
         return self._execute_sync(exec_ctx) if not threaded else self._execute_async_thread_pool(exec_ctx)
 
-    def _process_internal_step(self, internal: _InternalStepContext) -> None:
+    def _process_internal_step(self, exec_ctx: ExecutionContext, internal: _InternalStepContext) -> None:
+        step_exec_ctx = exec_ctx.bind_step(internal)
         mapper_ctx = MapperStepContext(internal)
         writer_ctx = WriterStepContext(internal)
         try:
             if self.mapper_enabled:
-                self.mapper.map(None, mapper_ctx)
+                self.mapper.map(step_exec_ctx, mapper_ctx)
             if self.writer_enabled:
-                self.writer.write(None, writer_ctx)
+                self.writer.write(step_exec_ctx, writer_ctx)
         except Exception as exc:
             internal.mark_error(str(exc))
             raise

@@ -297,6 +297,21 @@ class ExecutionContext:
         self.end_step()
         return internal
 
+    def bind_step(self, internal: _InternalStepContext) -> "ExecutionContext":
+        bound = ExecutionContext(
+            self._plan_info,
+            self._db,
+            self._step_dao,
+            self._mode,
+            self._work_dir,
+            self._max_retries,
+        )
+        bound._current_step_ctx = internal
+        bound._reader_step_ctx = ReaderStepContext(internal)
+        bound._mapper_step_ctx = MapperStepContext(internal)
+        bound._writer_step_ctx = WriterStepContext(internal)
+        return bound
+
     def mark_current_step_error(self, error_msg: str) -> None:
         if self._current_step_ctx:
             self._current_step_ctx.mark_error(error_msg)

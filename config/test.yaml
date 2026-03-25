@@ -1,26 +1,59 @@
+# 量化平台采集模块配置文件
+#
+# 支持的环境变量语法：
+# - ${VAR}: 直接替换，如果未设置则抛出异常
+# - ${VAR:-default}: 如果未设置则使用默认值
+# 示例：${DB_PASSWORD:-secret123}
+
+# ============================================================================
+# 数据库配置
+# ============================================================================
+
 # 数据库配置
 database:
-  host: "localhost"
+  host: "${DB_HOST:-localhost}"
   port: 5432
-  database: "quant"
-  user: "martin"
-  password: "passw0rd"
+  database: "${DB_NAME:-quant}"
+  user: "${DB_USER:-martin}"
+  password: "${DB_PASSWORD:-passw0rd}"  # 建议从环境变量读取
+
+  # 连接池配置
+  pool_min: 2
+  pool_max: 20
 
 # 调度器配置
 scheduler:
-  db_url: "postgresql://martin:passw0rd@localhost:5432/quant"
-  max_instances: 1
-  misfire_grace_time: 60
+  db_url: "${SCHEDULER_DB_URL:-postgresql://martin:passw0rd@localhost:5432/quant}"
+  max_instances: 3  # 允许最多 3 个任务并发执行
+  misfire_grace_time: 120  # 任务错过执行时间后的容忍时间（秒）
+
 
 collect: # collect模块配置根
   work_dir: "work" # 工作根目录
-  thread_poll: # 线程池配置，异步模式必须配置
-    core_size: 10
-    max_size: 50
+  # 全局线程池配置（异步模式使用）
+  thread_pool:
+    core_size: 5
+    max_size: 20
     queue_capacity: 100
-    keep_alive: 300 #单位秒
+    keep_alive: 300  # 秒
     thread_name_prefix: "collect-"
-    rejected_policy: "caller_runs/blocking" # 退化为同步/阻塞，默认caller_runs
+    rejected_policy: "caller_runs"  # caller_runs / blocking
+
+  # 全局重试配置（可被任务级配置覆盖）
+  retry:
+    max_retries: 3
+    delay: 1.0
+    backoff_factor: 2.0  # 每次重试间隔倍数
+    max_delay: 60.0  # 最大重试间隔（秒）
+
+  # 全局流控配置（可被任务级配置覆盖）
+  rate_limit:
+    mode: "fixed_interval"  # fixed_interval / sliding_window
+    interval: 0.5  # fixed_interval 模式：每次请求间隔（秒）
+    # sliding_window 模式配置：
+    # window_size: 60  # 滑动窗口大小（秒）
+    # max_requests: 100  # 窗口内最大请求数
+
   collects:
     - name: "股票历史日K时间线追溯_今年"
       concurrent: false # 默认false
