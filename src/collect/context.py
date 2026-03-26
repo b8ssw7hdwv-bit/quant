@@ -7,15 +7,15 @@
 - MapperStepContext: Mapper 专用步骤上下文  
 - WriterStepContext: Writer 专用步骤上下文
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, date
-from typing import Optional, Dict, Any, List
+from typing import Optional, List
 import pandas as pd
 import os
 import logging
 from pathlib import Path
 
-from .database import Database, StepDao
+from .database import Database, StepDao, Columns
 
 logger = logging.getLogger(__name__)
 
@@ -109,24 +109,19 @@ class _InternalStepContext:
     def get_data_frame(self) -> pd.DataFrame:
         if self._data_frame is not None:
             return self._data_frame
-        if self._step_info.csv_file_path and os.path.exists(self._step_info.csv_file_path):
-            return pd.read_csv(self._step_info.csv_file_path)
         raise ValueError(f"No data available for step {self._step_info.id}")
 
     def set_mapped_data_frame(self, df: pd.DataFrame) -> None:
         if not df.empty:
             df = df.copy()
-            df['jnl_plan_id'] = self._step_info.plan_id
-            df['jnl_step_id'] = self._step_info.id
+            # 使用常量定义列名
+            df[Columns.STEP_PLAN_ID] = self._step_info.plan_id
+            df[Columns.ID] = self._step_info.id
         self._mapped_data_frame = df
 
     def get_mapped_data_frame(self) -> pd.DataFrame:
         if self._mapped_data_frame is not None:
             return self._mapped_data_frame
-        if self._step_info.csv_file_path:
-            mapped_path = self._step_info.csv_file_path.replace('.csv', '_mapped.csv')
-            if os.path.exists(mapped_path):
-                return pd.read_csv(mapped_path)
         raise ValueError(f"No mapped data available for step {self._step_info.id}")
 
     def _get_table_name(self) -> str:
@@ -138,6 +133,8 @@ class _InternalStepContext:
 
     def update_read_status(self, record_count: int, csv_file_path: Optional[str] = None) -> None:
         if csv_file_path:
+            # 更新本地 step_info 的 csv_file_path
+            self._step_info.csv_file_path = csv_file_path
             self._step_dao.update_step(
                 self._step_info.id,
                 self._get_table_name(),
@@ -164,6 +161,9 @@ class _InternalStepContext:
         self._step_info.record_write = record_write
         self._step_info.record_fail = record_fail
 
+    def get_table_name(self) -> str:
+        return self._get_table_name()
+    
     def mark_error(self, error_msg: str) -> None:
         self._step_dao.mark_error(self._step_info.id, self._get_table_name(), error_msg)
         self._step_info.status = 'error'
@@ -183,53 +183,95 @@ class _InternalStepContext:
 
 
 class ReaderStepContext:
-    def __init__(self, internal: _InternalStepContext):
+    def __init__(self, internal: _InternalStepContext, exec_ctx: 'ExecutionContext' = None):
         self._internal = internal
+        self._exec_ctx = exec_ctx
     def get_step_info(self) -> StepInfo:
         return self._internal.get_step_info()
-    def set_data_frame(self, df: pd.DataFrame) -> None:
-        self._internal.set_data_frame(df)
     def get_data_frame(self) -> pd.DataFrame:
         return self._internal.get_data_frame()
-    def ready(self, record_count: int, data_or_path: Any = None) -> None:
-        path = data_or_path if isinstance(data_or_path, str) else None
-        if isinstance(data_or_path, pd.DataFrame):
-            self._internal.set_data_frame(data_or_path)
+    def ready(self, df: pd.DataFrame) -> None:
+        """标记读取完成
+        
+        Args:
+            df: 读取的数据
+        """
+        record_count = len(df)
+        self._internal.set_data_frame(df)
+        
+        # 处理异步模式下的持久化
+        path = None
+        if self._exec_ctx and self._exec_ctx.mode == "async":
+            path = self._exec_ctx._persist_current_step_dataframe(df, mapped=False)
+        
         self._internal.update_read_status(record_count, path)
-    def fail(self, error_msg: str) -> None:
-        self._internal.mark_error(error_msg)
 
 
 class MapperStepContext:
-    def __init__(self, internal: _InternalStepContext):
+    def __init__(self, internal: _InternalStepContext, exec_ctx: 'ExecutionContext' = None):
         self._internal = internal
+        self._exec_ctx = exec_ctx
     def get_step_info(self) -> StepInfo:
         return self._internal.get_step_info()
     def get_data_frame(self) -> pd.DataFrame:
-        return self._internal.get_data_frame()
-    def set_mapped_data_frame(self, df: pd.DataFrame) -> None:
-        self._internal.set_mapped_data_frame(df)
+        # 首先尝试从内存获取
+        if self._internal._data_frame is not None:
+            return self._internal._data_frame
+        # 如果内存中没有，尝试从CSV文件读取
+        step_info = self._internal.get_step_info()
+        if step_info.csv_file_path and self._exec_ctx:
+            full_path = os.path.join(self._exec_ctx._work_dir, step_info.csv_file_path)
+            if os.path.exists(full_path):
+                return pd.read_csv(full_path)
+        raise ValueError(f"No data available for step {step_info.id}")
     def get_mapped_data_frame(self) -> pd.DataFrame:
-        return self._internal.get_mapped_data_frame()
-    def ready(self, record_count: int, df: Optional[pd.DataFrame] = None) -> None:
-        if df is not None:
-            self._internal.set_mapped_data_frame(df)
-        self._internal.update_map_status(record_count)
-    def fail(self, error_msg: str) -> None:
-        self._internal.mark_error(error_msg)
+        # 首先尝试从内存获取
+        if self._internal._mapped_data_frame is not None:
+            return self._internal._mapped_data_frame
+        # 如果内存中没有，尝试从CSV文件读取
+        step_info = self._internal.get_step_info()
+        if step_info.csv_file_path and self._exec_ctx:
+            full_path = os.path.join(self._exec_ctx._work_dir, step_info.csv_file_path)
+            mapped_path = full_path.replace('.csv', '_mapped.csv')
+            if os.path.exists(mapped_path):
+                return pd.read_csv(mapped_path)
+        raise ValueError(f"No mapped data available for step {step_info.id}")
+    def ready(self, df: pd.DataFrame) -> None:
+        """标记映射完成
+        
+        Args:
+            df: 映射后的数据
+        """
+        record_count = len(df)
+        self._internal.set_mapped_data_frame(df)
+        
+        # 处理异步模式下的持久化
+        if self._exec_ctx and self._exec_ctx.mode == "async":
+            self._exec_ctx._persist_current_step_dataframe(df, mapped=True)
+        
+        self._internal.update_map_status(record_count)  # 暂时不传递path，因为map阶段不需要更新path
 
 
 class WriterStepContext:
-    def __init__(self, internal: _InternalStepContext):
+    def __init__(self, internal: _InternalStepContext, exec_ctx: 'ExecutionContext' = None):
         self._internal = internal
+        self._exec_ctx = exec_ctx
     def get_step_info(self) -> StepInfo:
         return self._internal.get_step_info()
     def get_mapped_data_frame(self) -> pd.DataFrame:
-        return self._internal.get_mapped_data_frame()
-    def ready(self, record_write: int, record_fail: int = 0) -> None:
-        self._internal.update_write_status(record_write, record_fail)
-    def fail(self, error_msg: str) -> None:
-        self._internal.mark_error(error_msg)
+        # 首先尝试从内存获取
+        if self._internal._mapped_data_frame is not None:
+            return self._internal._mapped_data_frame
+        # 如果内存中没有，尝试从CSV文件读取
+        step_info = self._internal.get_step_info()
+        if step_info.csv_file_path and self._exec_ctx:
+            full_path = os.path.join(self._exec_ctx._work_dir, step_info.csv_file_path)
+            mapped_path = full_path.replace('.csv', '_mapped.csv')
+            if os.path.exists(mapped_path):
+                return pd.read_csv(mapped_path)
+        raise ValueError(f"No mapped data available for step {step_info.id}")
+    def ready(self, record_write: int) -> None:
+        self._internal.update_write_status(record_write, 0)
 
 
 class ExecutionContext:
@@ -242,11 +284,21 @@ class ExecutionContext:
         work_dir: str = 'work',
         max_retries: int = 3,
     ):
+        if not plan_info:
+            raise ValueError("plan_info is required")
+        if not database:
+            raise ValueError("database is required")
+        if not step_dao:
+            raise ValueError("step_dao is required")
+        if not work_dir:
+            raise ValueError("work_dir is required")
+        
         self._plan_info = plan_info
         self._db = database
         self._step_dao = step_dao
         self._mode = mode
-        self._work_dir = work_dir
+        # 将 work_dir 转换为绝对路径，确保路径一致性
+        self._work_dir = os.path.abspath(work_dir)
         self._max_retries = max_retries
         self._current_step_ctx: Optional[_InternalStepContext] = None
         self._reader_step_ctx: Optional[ReaderStepContext] = None
@@ -271,12 +323,12 @@ class ExecutionContext:
         
         step_info = StepInfo(**step_dict)
         self._current_step_ctx = _InternalStepContext(step_info, self._db, self._step_dao, self._mode)
-        self._reader_step_ctx = ReaderStepContext(self._current_step_ctx)
-        self._mapper_step_ctx = MapperStepContext(self._current_step_ctx)
-        self._writer_step_ctx = WriterStepContext(self._current_step_ctx)
+        self._reader_step_ctx = ReaderStepContext(self._current_step_ctx, self)  # 传入 ExecutionContext 引用
+        self._mapper_step_ctx = MapperStepContext(self._current_step_ctx, self)  # 传入 ExecutionContext 引用
+        self._writer_step_ctx = WriterStepContext(self._current_step_ctx, self)  # 传入 ExecutionContext 引用
         return self._reader_step_ctx
 
-    def claim_next_step(self):
+    def _claim_next_step(self):
         reader_ctx = self.begin_step(self._max_retries)
         return self._current_step_ctx if reader_ctx is not None else None
 
@@ -292,12 +344,12 @@ class ExecutionContext:
         self._mapper_step_ctx = None
         self._writer_step_ctx = None
 
-    def detach_current_step(self):
+    def _detach_current_step(self):
         internal = self._current_step_ctx
         self.end_step()
         return internal
 
-    def bind_step(self, internal: _InternalStepContext) -> "ExecutionContext":
+    def _bind_step(self, internal: _InternalStepContext) -> "ExecutionContext":
         bound = ExecutionContext(
             self._plan_info,
             self._db,
@@ -307,9 +359,9 @@ class ExecutionContext:
             self._max_retries,
         )
         bound._current_step_ctx = internal
-        bound._reader_step_ctx = ReaderStepContext(internal)
-        bound._mapper_step_ctx = MapperStepContext(internal)
-        bound._writer_step_ctx = WriterStepContext(internal)
+        bound._reader_step_ctx = ReaderStepContext(internal, bound)  # 传入 ExecutionContext 引用
+        bound._mapper_step_ctx = MapperStepContext(internal, bound)  # 传入 ExecutionContext 引用
+        bound._writer_step_ctx = WriterStepContext(internal, bound)  # 传入 ExecutionContext 引用
         return bound
 
     def mark_current_step_error(self, error_msg: str) -> None:
@@ -317,7 +369,7 @@ class ExecutionContext:
             self._current_step_ctx.mark_error(error_msg)
         self.end_step()
 
-    def has_current_step(self) -> bool:
+    def _has_current_step(self) -> bool:
         return self._current_step_ctx is not None
 
     def _get_table_name(self) -> str:
@@ -343,27 +395,49 @@ class ExecutionContext:
     def get_error_count(self) -> int:
         return self._step_dao.count_by_status(self._plan_info.id, self._get_table_name(), ('error',))
 
+    def has_pending_steps(self) -> bool:
+        """检查是否有待处理的步骤"""
+        return self.get_pending_count() > 0
+
     @property
     def mode(self) -> str:
         return self._mode
 
-    def persist_current_step_dataframe(self, df: pd.DataFrame, mapped: bool = False) -> str:
+    def _persist_current_step_dataframe(self, df: pd.DataFrame, mapped: bool = False) -> str:
+        """内部方法：持久化当前步骤的数据到 CSV 文件
+        
+        Args:
+            df: 要持久化的数据
+            mapped: 是否为映射后的数据
+            
+        Returns:
+            相对路径
+        """
         if self._current_step_ctx is None:
             raise ValueError("No current step attached")
         step_info = self._current_step_ctx.get_step_info()
-        raw_path = step_info.csv_file_path or self._build_step_file_path(step_info)
+        
+        # 获取文件名（相对路径）
+        filename = step_info.csv_file_path or self._build_step_file_path(step_info)
+        
+        # 构建完整路径
+        full_path = os.path.join(self._work_dir, filename)
+        
         if mapped:
-            path = raw_path.replace(".csv", "_mapped.csv")
-            Path(path).parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(path, index=False)
-            return path
-        path = raw_path
+            path = full_path.replace(".csv", "_mapped.csv")
+        else:
+            path = full_path
+        
+        # 确保目录存在
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         df.to_csv(path, index=False)
-        step_info.csv_file_path = path
-        return path
+        
+        # 存储相对路径到数据库
+        step_info.csv_file_path = filename
+        return filename
 
     def _build_step_file_path(self, step_info: StepInfo) -> str:
+        # 构建文件名
         identifier_parts: List[str] = [f"step_{step_info.id}"]
         if step_info.code:
             identifier_parts.append(step_info.code.replace("/", "_"))
@@ -376,4 +450,5 @@ class ExecutionContext:
         if step_info.period:
             identifier_parts.append(step_info.period)
         filename = "__".join(identifier_parts) + ".csv"
-        return os.path.join(self._work_dir, filename)
+        # 直接返回文件名，因为工作目录的结构已经由get_work_dir方法确定
+        return filename

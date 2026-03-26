@@ -299,11 +299,11 @@ class DataTypeRule(ValidationRule):
         series = df[self.column]
         
         # 检查类型
-        if self.expected_type == int:
+        if self.expected_type is int:
             invalid = ~series.apply(lambda x: isinstance(x, (int, np.integer)) or pd.isna(x))
-        elif self.expected_type == float:
+        elif self.expected_type is float:
             invalid = ~series.apply(lambda x: isinstance(x, (int, float, np.number)) or pd.isna(x))
-        elif self.expected_type == str:
+        elif self.expected_type is str:
             invalid = ~series.apply(lambda x: isinstance(x, str) or pd.isna(x))
         else:
             return ValidationResult(

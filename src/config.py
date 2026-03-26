@@ -13,14 +13,46 @@ import yaml
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any
 from pathlib import Path
-import logging
 
 from dotenv import load_dotenv
+from src.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # 加载 .env 文件
 load_dotenv()
+
+
+# ============================================================================
+# 配置验证常量
+# ============================================================================
+
+# 合法的时间切片值
+VALID_TIMELINE_CUTS = frozenset({
+    "1m", "5m", "15m", "30m", "60m", "120m",
+    "day", "week", "month", "quarter", "year"
+})
+
+# 合法的匹配策略
+VALID_MATCHING_STRATEGIES = frozenset[str]({"timeline", "code"})
+
+# 合法的业务类型
+VALID_BUSINESS_TYPES = frozenset[str]({
+    "行情", "估值", "利润", "资产负债", "现金流量", 
+    "经营", "成长", "杜邦", "业绩预报", "业绩快报"
+})
+
+# 合法的采集模式
+VALID_MODES = frozenset({"sync", "async"})
+
+# 合法的异步模式
+VALID_ASYNC_MODES = frozenset({"thread_pool", "daemon"})
+
+# 合法的流控模式
+VALID_RATE_LIMIT_MODES = frozenset({"fixed_interval", "sliding_window"})
+
+# 合法的 Writer 写入模式
+VALID_WRITE_MODES = frozenset({"insert", "upsert", "replace"})
 
 
 # ============================================================================
@@ -177,12 +209,36 @@ class RateLimitConfig:
     
     @classmethod
     def from_dict(cls, data: dict) -> 'RateLimitConfig':
+        mode = data.get("mode", "fixed_interval")
+        
+        # 验证 mode
+        if mode not in VALID_RATE_LIMIT_MODES:
+            raise ValueError(f"Invalid rate_limit mode: '{mode}'. Must be one of: {sorted(VALID_RATE_LIMIT_MODES)}")
+        
         return cls(
-            mode=data.get("mode", "fixed_interval"),
+            mode=mode,
             interval=data.get("interval", 1.0),
             window_size=data.get("window_size", 60),
             max_requests=data.get("max_requests", 100)
         )
+    
+    def validate(self) -> List[str]:
+        """验证流控配置"""
+        errors = []
+        
+        if self.mode not in VALID_RATE_LIMIT_MODES:
+            errors.append(f"Invalid rate_limit mode: '{self.mode}'. Must be one of: {sorted(VALID_RATE_LIMIT_MODES)}")
+        
+        if self.interval <= 0:
+            errors.append(f"rate_limit interval must be positive: {self.interval}")
+        
+        if self.window_size <= 0:
+            errors.append(f"rate_limit window_size must be positive: {self.window_size}")
+        
+        if self.max_requests <= 0:
+            errors.append(f"rate_limit max_requests must be positive: {self.max_requests}")
+        
+        return errors
 
 
 @dataclass
@@ -243,6 +299,19 @@ class ReaderConfig:
             rate_limit=RateLimitConfig.from_dict(rate_limit_cfg) if rate_limit_cfg else None
         )
     
+    def validate(self) -> List[str]:
+        """验证 Reader 配置"""
+        errors = []
+        
+        if self.enable and not self.source:
+            errors.append("Reader source is required when reader is enabled")
+        
+        # 验证 rate_limit 配置
+        if self.rate_limit:
+            errors.extend(self.rate_limit.validate())
+        
+        return errors
+    
     def to_dict(self) -> dict:
         result = {
             "source": self.source,
@@ -291,6 +360,24 @@ class MapperConfig:
             type_converters=data.get("type_converters", {}) or {},
             default_values=data.get("default_values", {}) or {},
         )
+    
+    def validate(self) -> List[str]:
+        """验证 Mapper 配置"""
+        errors = []
+        
+        # 验证字段映射配置
+        if not isinstance(self.field_mapping, dict):
+            errors.append("field_mapping must be a dictionary")
+        
+        # 验证类型转换器配置
+        if not isinstance(self.type_converters, dict):
+            errors.append("type_converters must be a dictionary")
+        
+        # 验证默认值配置
+        if not isinstance(self.default_values, dict):
+            errors.append("default_values must be a dictionary")
+        
+        return errors
 
 
 @dataclass
@@ -305,13 +392,19 @@ class WriterConfig:
     conflict_columns: List[str] = field(default_factory=list)
     update_columns: List[str] = field(default_factory=list)
     config: Dict[str, Any] = field(default_factory=dict)
-    
+
     @classmethod
     def from_dict(cls, data: dict) -> 'WriterConfig':
+        write_mode = data.get("write_mode", "insert")
+
+        # 验证 write_mode
+        if write_mode not in VALID_WRITE_MODES:
+            raise ValueError(f"Invalid write_mode: '{write_mode}'. Must be one of: {sorted(VALID_WRITE_MODES)}")
+
         return cls(
             type=data.get("type", "pg"),
             enable=data.get("enable", True),
-            write_mode=data.get("write_mode", "insert"),
+            write_mode=write_mode,
             batch_size=data.get("batch_size", 1000),
             use_copy=data.get("use_copy", True),
             table_name=data.get("table_name", ""),
@@ -333,6 +426,22 @@ class WriterConfig:
             },
         )
 
+    def validate(self) -> List[str]:
+        """验证 Writer 配置"""
+        errors = []
+
+        if self.write_mode not in VALID_WRITE_MODES:
+            errors.append(f"Invalid write_mode: '{self.write_mode}'. Must be one of: {sorted(VALID_WRITE_MODES)}")
+
+        if self.batch_size <= 0:
+            errors.append(f"batch_size must be positive: {self.batch_size}")
+
+        # upsert/replace 模式需要配置 conflict_columns
+        if self.write_mode in ("upsert", "replace") and not self.conflict_columns:
+            errors.append(f"write_mode '{self.write_mode}' requires conflict_columns to be specified")
+
+        return errors
+
 
 @dataclass
 class StrategyConfig:
@@ -345,13 +454,44 @@ class StrategyConfig:
     
     @classmethod
     def from_dict(cls, data: dict) -> 'StrategyConfig':
+        timeline_cut = data.get("timeline_cut", "day")
+        matching = data.get("matching", "code")
+        business_type = data.get("business_type", "行情")
+        
+        # 验证 timeline_cut
+        if timeline_cut not in VALID_TIMELINE_CUTS:
+            raise ValueError(f"Invalid timeline_cut: '{timeline_cut}'. Must be one of: {sorted(VALID_TIMELINE_CUTS)}")
+        
+        # 验证 matching
+        if matching not in VALID_MATCHING_STRATEGIES:
+            raise ValueError(f"Invalid matching: '{matching}'. Must be one of: {sorted(VALID_MATCHING_STRATEGIES)}")
+        
+        # 验证 business_type
+        if business_type not in VALID_BUSINESS_TYPES:
+            logger.warning(f"Unknown business_type: '{business_type}'. Expected one of: {sorted(VALID_BUSINESS_TYPES)}")
+        
         return cls(
-            business_type=data.get("business_type", "行情"),
-            matching=data.get("matching", "code"),
+            business_type=business_type,
+            matching=matching,
             code_pattern=data.get("code_pattern", "*"),
             trade_date_pattern=data.get("trade_date_pattern", "today"),
-            timeline_cut=data.get("timeline_cut", "day")
+            timeline_cut=timeline_cut
         )
+    
+    def validate(self) -> List[str]:
+        """验证策略配置"""
+        errors = []
+        
+        if self.timeline_cut not in VALID_TIMELINE_CUTS:
+            errors.append(f"Invalid timeline_cut: '{self.timeline_cut}'. Must be one of: {sorted(VALID_TIMELINE_CUTS)}")
+        
+        if self.matching not in VALID_MATCHING_STRATEGIES:
+            errors.append(f"Invalid matching: '{self.matching}'. Must be one of: {sorted(VALID_MATCHING_STRATEGIES)}")
+        
+        if self.matching == "timeline" and self.code_pattern != "*":
+            errors.append("timeline模式下code_pattern只能是'*'")
+        
+        return errors
 
 
 @dataclass
@@ -379,12 +519,23 @@ class CollectTaskConfig:
         mapper_data = data.get("mapper", {})
         writer_data = data.get("writer", {})
         
+        mode = data.get("mode", "sync")
+        async_mode = data.get("async_mode", "thread_pool")
+        
+        # 验证 mode
+        if mode not in VALID_MODES:
+            raise ValueError(f"Invalid mode: '{mode}'. Must be one of: {sorted(VALID_MODES)}")
+        
+        # 验证 async_mode
+        if async_mode not in VALID_ASYNC_MODES:
+            raise ValueError(f"Invalid async_mode: '{async_mode}'. Must be one of: {sorted(VALID_ASYNC_MODES)}")
+        
         return cls(
             name=data.get("name", ""),
             enabled=data.get("enabled", True),
             concurrent=data.get("concurrent", False),
-            mode=data.get("mode", "sync"),
-            async_mode=data.get("async_mode", "thread_pool"),
+            mode=mode,
+            async_mode=async_mode,
             once_on_startup=data.get("once_on_startup", False),
             cron=data.get("cron"),
             poll_interval=data.get("poll_interval", 5),
@@ -394,6 +545,28 @@ class CollectTaskConfig:
             mapper=MapperConfig.from_dict(mapper_data) if mapper_data else None,
             writer=WriterConfig.from_dict(writer_data) if writer_data else None
         )
+    
+    def validate(self) -> List[str]:
+        """验证采集任务配置"""
+        errors = []
+        
+        if not self.name:
+            errors.append("Task name is required")
+        
+        if self.mode not in VALID_MODES:
+            errors.append(f"Invalid mode: '{self.mode}'. Must be one of: {sorted(VALID_MODES)}")
+        
+        if self.async_mode not in VALID_ASYNC_MODES:
+            errors.append(f"Invalid async_mode: '{self.async_mode}'. Must be one of: {sorted(VALID_ASYNC_MODES)}")
+        
+        if self.poll_interval < 0:
+            errors.append(f"poll_interval must be non-negative: {self.poll_interval}")
+        
+        # 验证子配置
+        if self.strategy:
+            errors.extend(self.strategy.validate())
+        
+        return errors
     
     def to_collector_dict(self, db_config: DatabaseConfig, work_dir: str) -> dict:
         """转换为 Collector 所需的配置格式"""
@@ -535,6 +708,9 @@ class Config:
         data = deep_resolve_env(data)
         
         # 解析配置
+        if not isinstance(data, dict):
+            logger.warning("Config data is not a dictionary, using defaults")
+            return cls()
         collects_data = data.get('collect', {})
         work_dir = collects_data.get('work_dir', 'work')
         

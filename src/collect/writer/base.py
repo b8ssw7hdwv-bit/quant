@@ -18,19 +18,16 @@ class PostgresWriter(BaseWriter):
 ```
 """
 import os
-import uuid
 import tempfile
 import shutil
 import atexit
 import logging
 from abc import ABC, abstractmethod
-from typing import Dict, Any, List, Optional
 
 import pandas as pd
 
 from ..context import ExecutionContext, WriterStepContext
-from ..database import Database
-from ..exceptions import DatabaseWriteError, DatabaseConnectionError
+from src.config import WriterConfig
 
 logger = logging.getLogger(__name__)
 
@@ -46,22 +43,62 @@ class BaseWriter(ABC):
     """
     Writer 抽象基类（模板方法模式）
     
+    设计原则：
+    1. 父类负责通用逻辑，子类负责核心业务逻辑
+    2. 模板方法定义整体流程，抽象方法由子类实现
+    3. 明确职责边界，避免子类干预父类逻辑
+    
     模板方法定义流程：
     1. write() - 模板方法（final），定义整体流程
     2. _write_internal() - 抽象方法，子类实现核心写入逻辑
     3. _prepare_data() - 钩子方法，可选覆盖
     4. _validate_before_write() - 钩子方法，可选覆盖
     
-    通用功能：
-    - 数据准备
-    - 批量分块
-    - 临时文件管理
-    - 错误处理
+    通用功能（父类自动处理）：
+    - 空数据检查：自动跳过空数据
+    - 数据准备：默认实现返回原始数据
+    - 写入前验证：默认实现不做验证
+    - 临时文件管理：自动创建和清理临时目录
+    - 错误处理：统一捕获和传播异常
+    
+    使用方式：
+    1. 子类必须实现 _write_internal() 方法
+    2. 子类在 _write_internal() 中必须：
+       - 接收 prepared_df 参数（经过数据准备后的数据）
+       - 实现具体的写入逻辑
+       - 调用 writer_step_ctx.ready(records_written) 标记完成并传递写入的记录数
+    3. 子类不应重写 write() 方法
+    4. 子类可选择性覆盖：
+       - _prepare_data()：自定义数据准备逻辑
+       - _validate_before_write()：自定义写入前验证逻辑
+       - _get_table_name()：自定义表名获取逻辑
+    
+    配置说明：
+    - batch_size: 批量分块大小
+    - temp_dir: 临时文件目录
+    - table_name: 目标表名
+    
+    自动逻辑与子类接管边界：
+    - 自动逻辑：空数据检查、数据准备、临时文件管理
+    - 子类接管：实际数据写入逻辑、特定数据验证
     """
 
-    def __init__(self, source: str, writer_subtype: str, config: dict):
-        self.source = source
-        self.writer_subtype = writer_subtype
+    def __init__(self, config: dict):
+        # 验证必要参数
+        if config is None:
+            raise ValueError("Writer config is required")
+        if not isinstance(config, dict):
+            raise ValueError("Writer config must be a dictionary")
+        
+        # 使用 WriterConfig 验证配置
+        writer_config = WriterConfig.from_dict(config)
+        errors = writer_config.validate()
+        if errors:
+            raise ValueError(f"Invalid writer config: {errors}")
+        
+        # 从 config 中提取参数
+        self.source = config.get("source")
+        self.writer_subtype = config.get("type", "default")
         self.config = config
         self.batch_size = config.get("batch_size", 5000)
         
@@ -71,7 +108,7 @@ class BaseWriter(ABC):
             self._temp_dir = tempfile.mkdtemp(prefix='quant_writer_')
             atexit.register(self._cleanup)
         
-        logger.info(f"Writer initialized: {self.__class__.__name__}, source={source}")
+        logger.info(f"Writer initialized: {self.__class__.__name__}, source={self.source}")
 
     # ========================================================================
     # 模板方法（final）- 定义整体流程
@@ -87,9 +124,8 @@ class BaseWriter(ABC):
         3. 数据准备
         4. 写入前验证
         5. 核心写入（_write_internal）
-        6. 标记完成
         
-        子类不需要覆盖此方法，只需实现 _write_internal()
+        子类需要在 _write_internal 中手动调用 writer_step_ctx.ready(records_written) 来标记完成
         """
         # 1. 获取映射后的数据
         df = writer_step_ctx.get_mapped_data_frame()
@@ -109,18 +145,11 @@ class BaseWriter(ABC):
             # 4. 写入前验证
             self._validate_before_write(prepared_df)
             
-            # 5. 核心写入
-            table_name = self._get_table_name()
-            count = self._write_internal(prepared_df, table_name)
-            
-            # 6. 标记完成
-            writer_step_ctx.ready(count)
-            
-            logger.info(f"Write completed: {count} rows")
+            # 5. 核心写入（子类必须在其中调用 ready(records_written)）
+            self._write_internal(exec_ctx, writer_step_ctx, prepared_df)
             
         except Exception as e:
             logger.error(f"Write failed: {e}", exc_info=True)
-            writer_step_ctx.fail(str(e))
             raise
 
     # ========================================================================
@@ -128,7 +157,7 @@ class BaseWriter(ABC):
     # ========================================================================
     
     @abstractmethod
-    def _write_internal(self, df: pd.DataFrame, table_name: str) -> int:
+    def _write_internal(self, exec_ctx: ExecutionContext, writer_step_ctx: WriterStepContext, prepared_df: pd.DataFrame) -> None:
         """
         实际数据写入逻辑（子类实现）
         
@@ -137,12 +166,12 @@ class BaseWriter(ABC):
         - 验证（父类 _validate_before_write 处理）
         - 错误处理（父类 write 方法处理）
         
+        子类必须在方法结束前调用 writer_step_ctx.ready(records_written) 来标记完成
+        
         Args:
-            df: 准备好的 DataFrame
-            table_name: 目标表名
-            
-        Returns:
-            int: 写入的记录数
+            exec_ctx: 执行上下文
+            writer_step_ctx: Writer 步骤上下文
+            prepared_df: 经过数据准备后的数据
         """
         pass
 
@@ -185,6 +214,7 @@ class BaseWriter(ABC):
             表名
         """
         return self.config.get("table_name", f"t_{self.writer_subtype}")
+
 
     # ========================================================================
     # 通用方法 - 模板方法调用
@@ -246,17 +276,23 @@ class WriterFactory:
             source, writer_subtype = writer_type.split("/", 1)
         else:
             source = writer_type
-            writer_subtype = config.get("type", "")
+            writer_subtype = config.get("type", "default")
 
+        # 确保 config 中包含 source 和 type
+        config_with_source = config.copy()
+        config_with_source["source"] = source
+        config_with_source["type"] = writer_subtype
+
+        # 首先检查注册的类
+        if source in cls._sources:
+            return cls._sources[source](config_with_source)
+        
         if source == "pg" and writer_subtype == "daily_index":
             from .daily.index_writer import IndexWriter
-            return IndexWriter(source, writer_subtype, config)
+            return IndexWriter(config_with_source)
 
-        if source not in cls._sources:
-            if source in {"pg", "postgresql"}:
-                from .pg.pg_writer import PostgresWriter
-                cls._sources["pg"] = PostgresWriter
-            else:
-                raise ValueError(f"Unknown writer source: {source}")
-
-        return cls._sources[source](source, writer_subtype, config)
+        if source in {"pg", "postgresql"}:
+            from .pg.pg_writer import PostgresWriter
+            return PostgresWriter(config_with_source)
+        else:
+            raise ValueError(f"Unknown writer source: {source}")

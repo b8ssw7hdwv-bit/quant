@@ -22,13 +22,13 @@ import time
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Any, Optional
-from datetime import datetime
+from typing import Dict, Any, Optional
 
 import pandas as pd
 
-from ..context import ExecutionContext, PlanInfo
-from ..exceptions import DataFetchError, MockDataNotFoundError, RetryExhaustedError
+from ..context import ExecutionContext
+from ..exceptions import MockDataNotFoundError, RetryExhaustedError
+from src.config import ReaderConfig
 
 logger = logging.getLogger(__name__)
 
@@ -119,22 +119,57 @@ class BaseReader(ABC):
     """
     Reader 抽象基类（模板方法模式）
     
+    设计原则：
+    1. 父类负责通用逻辑，子类负责核心业务逻辑
+    2. 模板方法定义整体流程，抽象方法由子类实现
+    3. 明确职责边界，避免子类干预父类逻辑
+    
     模板方法定义流程：
     1. read() - 模板方法（final），定义整体流程
     2. _read_internal() - 抽象方法，子类实现核心读取逻辑
-    3. _build_params() - 钩子方法，可选覆盖
-    4. _validate_data() - 钩子方法，可选覆盖
     
-    通用功能：
-    - Mock 模式支持
-    - 自动重试
-    - 流控支持
-    - 错误处理
+    通用功能（父类自动处理）：
+    - Mock 模式支持：根据配置自动切换到 Mock 模式
+    - 自动重试：配置化的重试机制，支持指数退避
+    - 流控支持：固定间隔或滑动窗口模式
+    - 错误处理：统一捕获和传播异常
+    
+    使用方式：
+    1. 子类必须实现 _read_internal() 方法
+    2. 子类在 _read_internal() 中必须：
+       - 调用 exec_ctx.begin_step() 获取步骤上下文
+       - 实现具体的数据读取逻辑
+       - 调用 reader_step_ctx.ready(read_df) 标记完成并传递读取的数据
+    3. 子类不应重写 read() 方法
+    4. 子类可选择性覆盖：
+       - _read_from_mock()：自定义 Mock 数据读取逻辑
+       - _is_retryable()：自定义可重试异常判断
+    
+    配置说明：
+    - mock_mode: 是否启用 Mock 模式
+    - mock_data_dir: Mock 数据目录
+    - retry_count: 重试次数
+    - retry_delay: 重试延迟
+    - retry_backoff_factor: 重试延迟增长因子
+    - interval: 流控间隔
+    - rate_limit: 流控配置
     """
 
-    def __init__(self, source: str, reader_type: str, config: dict):
-        self.source = source
-        self.reader_type = reader_type
+    def __init__(self, config: dict):
+        if config is None:
+            raise ValueError("config is required")
+        if not isinstance(config, dict):
+            raise ValueError("config must be a dictionary")
+        
+        # 使用 ReaderConfig 验证配置
+        reader_config = ReaderConfig.from_dict(config)
+        errors = reader_config.validate()
+        if errors:
+            raise ValueError(f"Invalid reader config: {errors}")
+        
+        # 从 config 中提取参数
+        self.source = config.get("source")
+        self.reader_type = config.get("type")
         self.config = config
         
         # Mock 模式配置
@@ -170,7 +205,7 @@ class BaseReader(ABC):
             'total_wait_time': 0.0
         }
         
-        logger.info(f"Reader initialized: {self.__class__.__name__}, source={source}, type={reader_type}")
+        logger.info(f"Reader initialized: {self.__class__.__name__}, source={self.source}, type={self.reader_type}")
 
     # ========================================================================
     # 模板方法（final）- 定义整体流程
@@ -181,50 +216,35 @@ class BaseReader(ABC):
         读取数据（模板方法，final）
         
         流程：
-        1. 获取步骤上下文
-        2. 构建请求参数
-        3. Mock 模式检查
-        4. 流控等待
-        5. 带重试的数据读取
-        6. 数据验证
-        7. 标记完成
+        1. Mock 模式检查
+        2. 流控等待
+        3. 带重试的数据读取
         
-        子类不需要覆盖此方法，只需实现 _read_internal()
+        子类需要在 _read_internal 中手动调用 exec_ctx.begin_step() 获取上下文
+        并在完成后调用 reader_step_ctx.ready() 来标记完成
         """
-        # 1. 获取步骤上下文
-        reader_step_ctx = exec_ctx.begin_step()
-        if reader_step_ctx is None:
-            logger.debug("No pending steps available")
-            return
-        
-        # 2. 构建参数
-        step_info = reader_step_ctx.get_step_info()
-        params = self._build_params(step_info)
-        plan_info = exec_ctx.get_plan()
-        
-        logger.info(f"Reading data: {self._get_step_description(step_info)}")
-        
         try:
-            # 3. Mock 模式检查
             if self.mock_mode:
                 logger.info(f"Reading from mock data: {self.mock_data_dir}")
-                df = self._read_from_mock(params, plan_info)
+                # Mock 模式下由基类处理步骤上下文
+                reader_step_ctx = exec_ctx.begin_step()
+                if reader_step_ctx is None:
+                    logger.debug("No pending steps available")
+                    return
+                
+                step_info = reader_step_ctx.get_step_info()
+                logger.info(f"Reading data: {self._get_step_description(step_info)}")
+                
+                df = self._read_from_mock(reader_step_ctx)
+                reader_step_ctx.ready(df)
             else:
-                # 4-5. 流控 + 重试读取
+                # 流控 + 重试读取
                 logger.debug(f"Reading from {self.source} API")
-                df = self._read_with_retry(params)
-            
-            # 6. 数据验证（可选）
-            self._validate_data(df, params)
-            
-            # 7. 标记完成
-            self._finalize_read(exec_ctx, reader_step_ctx, df)
-            
-            logger.info(f"Read completed: {len(df)} rows")
+                # 非 Mock 模式下由子类处理步骤上下文
+                self._read_with_retry(exec_ctx)
             
         except Exception as e:
             logger.error(f"Read failed: {e}", exc_info=True)
-            reader_step_ctx.fail(str(e))
             raise
 
     # ========================================================================
@@ -232,7 +252,7 @@ class BaseReader(ABC):
     # ========================================================================
     
     @abstractmethod
-    def _read_internal(self, params: Dict[str, Any]) -> pd.DataFrame:
+    def _read_internal(self, exec_ctx: ExecutionContext) -> None:
         """
         实际数据读取逻辑（子类实现）
         
@@ -242,11 +262,11 @@ class BaseReader(ABC):
         - Mock 模式
         - 错误处理
         
-        Args:
-            params: 请求参数字典
+        子类必须在方法开始时调用 exec_ctx.begin_step() 获取上下文
+        并在方法结束前调用 reader_step_ctx.ready(read_df) 来标记完成并传递读取的数据
         
-        Returns:
-            pd.DataFrame: 读取的数据
+        Args:
+            exec_ctx: 执行上下文
         """
         pass
 
@@ -254,61 +274,18 @@ class BaseReader(ABC):
     # 钩子方法 - 子类可选覆盖
     # ========================================================================
     
-    def _build_params(self, step_info) -> Dict[str, Any]:
-        """
-        构建请求参数（钩子方法，可选覆盖）
-        
-        默认实现从 step_info 提取通用参数
-        
-        Args:
-            step_info: 步骤信息
-            
-        Returns:
-            参数字典
-        """
-        params = {}
-        
-        if step_info.code:
-            params["code"] = step_info.code
-        if step_info.period:
-            params["period"] = step_info.period
-        if step_info.freq:
-            params["freq"] = step_info.freq
-        if step_info.timeline_date:
-            params["date"] = self._format_date(step_info.timeline_date)
-        if step_info.timeline_start:
-            params["start_date"] = self._format_date(step_info.timeline_start)
-        if step_info.timeline_end:
-            params["end_date"] = self._format_date(step_info.timeline_end)
-        
-        return params
-    
-    def _validate_data(self, df: pd.DataFrame, params: Dict[str, Any]) -> None:
-        """
-        数据验证（钩子方法，可选覆盖）
-        
-        默认实现：检查 DataFrame 是否为空
-        
-        Args:
-            df: 读取的数据
-            params: 请求参数
-        """
-        if df.empty:
-            logger.warning(f"Read returned empty DataFrame: {params}")
+
 
     # ========================================================================
     # 通用方法 - 模板方法调用
     # ========================================================================
     
-    def _read_with_retry(self, params: Dict[str, Any]) -> pd.DataFrame:
+    def _read_with_retry(self, exec_ctx: ExecutionContext) -> None:
         """
         带重试和流控的读取
         
         Args:
-            params: 请求参数
-            
-        Returns:
-            pd.DataFrame: 读取的数据
+            exec_ctx: 执行上下文
         """
         last_error = None
         
@@ -321,10 +298,11 @@ class BaseReader(ABC):
                 self._stats['total_requests'] += 1
                 logger.debug(f"Read attempt {attempt}/{self.retry_count}")
                 
-                df = self._read_internal(params)
+                # 子类必须在 _read_internal 中调用 ready()
+                self._read_internal(exec_ctx)
                 
                 self._stats['successful_requests'] += 1
-                return df
+                return
                 
             except Exception as exc:
                 self._stats['failed_requests'] += 1
@@ -342,33 +320,12 @@ class BaseReader(ABC):
                 else:
                     logger.error(f"Read failed after {attempt} attempts: {exc}")
                     break
-        
         raise RetryExhaustedError(
             f"Failed after {self.retry_count} attempts: {last_error}",
-            details={"last_error": str(last_error), "params": params}
+            details={"last_error": str(last_error)}
         )
     
-    def _finalize_read(
-        self, 
-        exec_ctx: ExecutionContext, 
-        reader_step_ctx, 
-        df: pd.DataFrame
-    ) -> None:
-        """
-        标记读取完成
-        
-        Args:
-            exec_ctx: 执行上下文
-            reader_step_ctx: Reader 步骤上下文
-            df: 读取的数据
-        """
-        if getattr(exec_ctx, "mode", None) == "async":
-            # 异步模式：保存 CSV
-            csv_path = exec_ctx.persist_current_step_dataframe(df, mapped=False)
-            reader_step_ctx.ready(len(df), csv_path)
-        else:
-            # 同步模式：内存传递
-            reader_step_ctx.ready(len(df), df)
+
 
     # ========================================================================
     # 辅助方法
@@ -401,14 +358,12 @@ class BaseReader(ABC):
             return f"{step_info.code} [{step_info.timeline_start}~{step_info.timeline_end}]"
         return f"{step_info.timeline_date} [{step_info.period}]"
     
-    def _read_from_mock(self, params: dict, plan_info: PlanInfo, date_key: str = "date") -> pd.DataFrame:
+    def _read_from_mock(self, reader_step_ctx) -> pd.DataFrame:
         """
         从 Mock 目录读取文件
         
         Args:
-            params: 请求参数
-            plan_info: 计划信息
-            date_key: 日期参数键名
+            reader_step_ctx: Reader 步骤上下文
             
         Returns:
             pd.DataFrame: 读取的数据
@@ -421,33 +376,27 @@ class BaseReader(ABC):
         if os.path.isfile(mock_dir):
             return pd.read_csv(mock_dir)
         
-        # 构建预期的文件名
-        business_type = plan_info.business_type
-        matching = plan_info.matching_strategy
-        timeline_cut = plan_info.timeline_cut_strategy
+        if reader_step_ctx is None:
+            raise MockDataNotFoundError("No step context available for mock reading")
         
-        if matching == "timeline" and date_key in params:
-            date_str = str(params[date_key]).replace("-", "")
-            expected_filename = f"{business_type}_{matching}_{timeline_cut}_{date_str}.csv"
-        elif matching == "code" and "code" in params:
-            expected_filename = f"{business_type}_{matching}_{timeline_cut}_{params['code']}.csv"
+        step_info = reader_step_ctx.get_step_info()
+        
+        # 构建预期的文件名 - 使用固定格式，简化逻辑
+        if step_info.timeline_date:
+            date_str = step_info.timeline_date.strftime("%Y%m%d")
+            expected_filename = f"mock_data_{date_str}.csv"
+        elif step_info.code:
+            expected_filename = f"mock_data_{step_info.code}.csv"
         else:
-            expected_filename = f"{business_type}_{matching}_{timeline_cut}.csv"
+            raise MockDataNotFoundError("No timeline_date or code available for mock reading")
         
         expected_file_path = os.path.join(mock_dir, expected_filename)
         
         if os.path.exists(expected_file_path):
             logger.info(f"Reading mock file: {expected_file_path}")
             return pd.read_csv(expected_file_path)
-        
-        # 回退：读取目录中的第一个 CSV 文件
-        csv_files = sorted(f for f in os.listdir(mock_dir) if f.endswith(".csv"))
-        if csv_files:
-            file_path = os.path.join(mock_dir, csv_files[0])
-            logger.warning(f"Expected mock file not found, using fallback: {file_path}")
-            return pd.read_csv(file_path)
-        
-        return pd.DataFrame()
+        else:
+            raise MockDataNotFoundError(f"Mock file not found: {expected_file_path}")
 
     def get_stats(self) -> Dict[str, Any]:
         """获取统计信息"""
@@ -488,14 +437,21 @@ class ReaderFactory:
         Returns:
             Reader 实例
         """
-        if source not in cls._readers:
-            if source == "baostock":
-                from .baostock.reader import BaostockReader
-                cls._readers[source] = BaostockReader
-            elif source == "tushare":
-                from .tushare.reader import TushareReader
-                cls._readers[source] = TushareReader
-            else:
-                raise ValueError(f"Unknown reader source: {source}")
+        # 确保 config 中包含 source 和 type
+        config_with_source = config.copy()
+        config_with_source["source"] = source
+        config_with_source["type"] = reader_type
 
-        return cls._readers[source](source, reader_type, config)
+        # 首先检查注册的类
+        if source in cls._readers:
+            return cls._readers[source](config_with_source)
+        
+        # 然后尝试导入
+        if source == "baostock":
+            from .baostock.reader import BaostockReader
+            return BaostockReader(config_with_source)
+        elif source == "tushare":
+            from .tushare.reader import TushareReader
+            return TushareReader(config_with_source)
+        else:
+            raise ValueError(f"Unknown reader source: {source}")

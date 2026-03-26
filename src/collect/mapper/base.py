@@ -1,33 +1,12 @@
-"""
-Mapper 基类 - 模板方法模式
-
-设计原则：
-1. 模板方法定义流程框架（map 方法）
-2. 抽象方法由子类实现核心映射逻辑（_map_internal）
-3. 通用逻辑（字段映射/类型转换/验证）在父类实现
-4. 子类只关注业务特定的映射规则
-
-使用示例：
-```python
-class BaostockDailyMapper(BaseMapper):
-    def _map_internal(self, df):
-        # 只负责字段映射和转换
-        mapped = df.rename(columns={
-            "date": "trade_date",
-            "open": "open_price",
-            ...
-        })
-        return mapped
-```
-"""
 import pandas as pd
 import logging
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
 from ..context import ExecutionContext, MapperStepContext
-from ..exceptions import DataValidationError, DataTransformError, MappingConfigError
+from ..exceptions import DataValidationError
+from src.config import MapperConfig
 
 logger = logging.getLogger(__name__)
 
@@ -66,20 +45,57 @@ class BaseMapper(ABC):
     """
     Mapper 抽象基类（模板方法模式）
     
+    设计原则：
+    1. 父类负责通用逻辑，子类负责核心业务逻辑
+    2. 模板方法定义整体流程，抽象方法由子类实现
+    3. 明确职责边界，避免子类干预父类逻辑
+    
     模板方法定义流程：
     1. map() - 模板方法（final），定义整体流程
     2. _map_internal() - 抽象方法，子类实现核心映射逻辑
     3. _build_field_mappings() - 钩子方法，可选覆盖
     4. _validate_mapped_data() - 钩子方法，可选覆盖
     
-    通用功能：
-    - 字段映射
-    - 类型转换
-    - 默认值填充
-    - 数据验证
+    通用功能（父类自动处理）：
+    - 空数据检查：自动跳过空数据
+    - 字段映射：根据配置自动重命名字段
+    - 类型转换：根据配置自动转换数据类型
+    - 默认值填充：根据配置自动填充默认值
+    - 错误处理：统一捕获和传播异常
+    
+    使用方式：
+    1. 子类必须实现 _map_internal() 方法
+    2. 子类在 _map_internal() 中必须：
+       - 接收 mapped 参数（经过通用转换后的数据）
+       - 实现具体的映射逻辑
+       - 调用 mapper_step_ctx.ready(mapped_df) 标记完成并传递映射后的数据
+    3. 子类不应重写 map() 方法
+    4. 子类可选择性覆盖：
+       - _build_field_mappings()：自定义字段映射逻辑
+       - _validate_mapped_data()：自定义数据验证逻辑
+    
+    配置说明：
+    - field_mapping: 字段映射配置
+    - type_converters: 类型转换器配置
+    - default_values: 默认值配置
+    
+    自动逻辑与子类接管边界：
+    - 自动逻辑：字段重命名、类型转换、默认值填充等通用操作
+    - 子类接管：业务特定的映射逻辑、派生字段计算、特殊数据验证
     """
 
     def __init__(self, config: dict):
+        if config is None:
+            raise ValueError("config is required")
+        if not isinstance(config, dict):
+            raise ValueError("config must be a dictionary")
+        
+        # 使用 MapperConfig 验证配置
+        mapper_config = MapperConfig.from_dict(config)
+        errors = mapper_config.validate()
+        if errors:
+            raise ValueError(f"Invalid mapper config: {errors}")
+        
         self.config = config
         self._field_mapping = config.get("field_mapping", {})
         self._type_converters = config.get("type_converters", {})
@@ -103,18 +119,15 @@ class BaseMapper(ABC):
         5. 填充默认值
         6. 子类核心映射（_map_internal）
         7. 数据验证
-        8. 标记完成
         
-        子类不需要覆盖此方法，只需实现 _map_internal()
+        子类需要在 _map_internal 中手动调用 mapper_step_ctx.ready(mapped_df) 来标记完成
         """
         # 1. 获取原始数据
         df = mapper_step_ctx.get_data_frame()
-        
         # 2. 空数据检查
         if df.empty:
             logger.debug("Empty data, skipping map")
-            mapper_step_ctx.set_mapped_data_frame(df)
-            mapper_step_ctx.ready(0)
+            mapper_step_ctx.ready(df)
             return
         
         logger.info(f"Mapping data: {len(df)} rows")
@@ -123,20 +136,11 @@ class BaseMapper(ABC):
             # 3-5. 通用转换
             mapped = self._apply_common_transformers(df)
             
-            # 6. 子类核心映射
-            mapped = self._map_internal(mapped)
-            
-            # 7. 数据验证
-            self._validate_mapped_data(mapped)
-            
-            # 8. 标记完成
-            self._finalize_mapping(exec_ctx, mapper_step_ctx, mapped)
-            
-            logger.info(f"Map completed: {len(mapped)} rows")
+            # 6. 子类核心映射（子类必须在其中调用 ready(mapped_df)）
+            self._map_internal(exec_ctx, mapper_step_ctx, mapped)
             
         except Exception as e:
             logger.error(f"Map failed: {e}", exc_info=True)
-            mapper_step_ctx.fail(str(e))
             raise
 
     # ========================================================================
@@ -144,7 +148,7 @@ class BaseMapper(ABC):
     # ========================================================================
     
     @abstractmethod
-    def _map_internal(self, df: pd.DataFrame) -> pd.DataFrame:
+    def _map_internal(self, exec_ctx: ExecutionContext, mapper_step_ctx: MapperStepContext, mapped: pd.DataFrame) -> None:
         """
         实际数据映射逻辑（子类实现）
         
@@ -153,11 +157,12 @@ class BaseMapper(ABC):
         - 类型转换（父类处理）
         - 验证（父类 _validate_mapped_data 处理）
         
+        子类必须在方法结束前调用 mapper_step_ctx.ready(mapped_df) 来标记完成
+        
         Args:
-            df: 已经过通用转换的 DataFrame
-            
-        Returns:
-            pd.DataFrame: 映射后的数据
+            exec_ctx: 执行上下文
+            mapper_step_ctx: Mapper 步骤上下文
+            mapped: 经过通用转换后的数据
         """
         pass
 
@@ -178,17 +183,7 @@ class BaseMapper(ABC):
         for source, target in self._field_mapping.items():
             mappings.append(FieldMapping(source=source, target=target))
         return mappings
-    
-    def _validate_mapped_data(self, df: pd.DataFrame) -> None:
-        """
-        数据验证（钩子方法，可选覆盖）
-        
-        默认实现：检查必填列是否存在
-        
-        Args:
-            df: 映射后的数据
-        """
-        pass  # 子类可以覆盖以实现更复杂的验证
+
 
     # ========================================================================
     # 通用方法 - 模板方法调用
@@ -229,27 +224,7 @@ class BaseMapper(ABC):
         
         return transformed
     
-    def _finalize_mapping(
-        self, 
-        exec_ctx: ExecutionContext, 
-        mapper_step_ctx: MapperStepContext, 
-        df: pd.DataFrame
-    ) -> None:
-        """
-        标记映射完成
-        
-        Args:
-            exec_ctx: 执行上下文
-            mapper_step_ctx: Mapper 步骤上下文
-            df: 映射后的数据
-        """
-        if getattr(exec_ctx, "mode", None) == "async":
-            # 异步模式：保存 CSV
-            mapped_path = exec_ctx.persist_current_step_dataframe(df, mapped=True)
-            mapper_step_ctx.ready(len(df), mapped_path)
-        else:
-            # 同步模式：内存传递
-            mapper_step_ctx.ready(len(df), df)
+
 
     # ========================================================================
     # 辅助方法

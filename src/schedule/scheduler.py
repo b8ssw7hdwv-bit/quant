@@ -1,12 +1,13 @@
 """调度器模块"""
-import logging
 from datetime import datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.events import EVENT_JOB_EXECUTED, EVENT_JOB_ERROR
 
-logger = logging.getLogger(__name__)
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class Scheduler:
@@ -81,15 +82,26 @@ class Scheduler:
             **kwargs
         )
 
-    def add_interval_job(self, job_id: str, func, seconds: int = None, minutes: int = None, hours: int = None, **kwargs):
+    def add_interval_job(self, job_id: str, func, seconds: int = 60, minutes: int = None, hours: int = None, **kwargs):
         """添加间隔任务"""
+        # 确保至少有一个时间参数
+        if seconds is None and minutes is None and hours is None:
+            seconds = 60
+        
+        # 构建参数字典，只包含非None的参数
+        trigger_kwargs = {}
+        if seconds is not None:
+            trigger_kwargs['seconds'] = seconds
+        if minutes is not None:
+            trigger_kwargs['minutes'] = minutes
+        if hours is not None:
+            trigger_kwargs['hours'] = hours
+        
         return self.add_job(
             job_id,
             func,
             trigger='interval',
-            seconds=seconds,
-            minutes=minutes,
-            hours=hours,
+            **trigger_kwargs,
             **kwargs
         )
 

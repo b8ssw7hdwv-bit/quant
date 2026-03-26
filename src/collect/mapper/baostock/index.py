@@ -8,15 +8,23 @@ from ...context import ExecutionContext, MapperStepContext
 class BaostockIndexMapper(BaseMapper):
     """Baostock指数数据映射器"""
 
-    def map(self, exec_ctx: ExecutionContext, mapper_step_ctx: MapperStepContext) -> None:
-        df = mapper_step_ctx.get_data_frame()
-        if df.empty:
-            mapper_step_ctx.set_mapped_data_frame(df)
-            mapper_step_ctx.ready(0)
-            return
-
+    def _map_internal(self, exec_ctx: ExecutionContext, mapper_step_ctx: MapperStepContext, mapped: pd.DataFrame) -> None:
+        """
+        实际数据映射逻辑（实现父类抽象方法）
+        
+        只负责业务特定的字段映射和转换
+        
+        Args:
+            exec_ctx: 执行上下文
+            mapper_step_ctx: Mapper 步骤上下文
+            mapped: 经过通用转换后的数据
+        """
+        # 复制数据以避免修改原始数据
+        mapped = mapped.copy()
+        
+        # 应用额外的字段映射和转换
         mapped = self.apply_common_transformers(
-            df,
+            mapped,
             field_mapping={
                 "date": "trade_date",
                 "code": "index_code",
@@ -38,8 +46,8 @@ class BaostockIndexMapper(BaseMapper):
                 mapped["pre_close_price"], errors="coerce"
             )
 
-        mapper_step_ctx.set_mapped_data_frame(mapped)
-        self.finalize_mapping(exec_ctx, mapper_step_ctx, mapped)
+        # 标记完成并传递映射后的数据
+        mapper_step_ctx.ready(mapped)
 
     @staticmethod
     def _convert_code(code: str) -> str:

@@ -14,7 +14,8 @@ from typing import List
 
 from ..base import BaseWriter
 from ...context import ExecutionContext, WriterStepContext
-from ...database import Database
+from ...database import Database, Columns
+from ...exceptions import DatabaseWriteError
 
 logger = logging.getLogger(__name__)
 
@@ -28,13 +29,14 @@ class PostgresWriter(BaseWriter):
     - 子类只需实现 _write_internal() 核心写入逻辑
     """
 
-    def __init__(self, source: str, writer_subtype: str, config: dict):
-        super().__init__(source, writer_subtype, config)
+    def __init__(self, config: dict):
+        super().__init__(config)
         
         # 数据库连接
         self._db = Database(config)
         
         # 表名
+        writer_subtype = config.get("type")
         self.table_name = config.get("table_name") or self._get_table_name_by_subtype(writer_subtype)
         
         # 冲突检查列（用于 UPSERT）
@@ -98,7 +100,7 @@ class PostgresWriter(BaseWriter):
             if col not in df.columns:
                 raise DatabaseWriteError(f"Required column '{col}' not found")
 
-    def _write_internal(self, df: pd.DataFrame, table_name: str) -> int:
+    def _write_internal(self, exec_ctx: ExecutionContext, writer_step_ctx: WriterStepContext, prepared_df: pd.DataFrame) -> None:
         """
         实际数据写入逻辑（实现父类抽象方法）
         
@@ -108,32 +110,32 @@ class PostgresWriter(BaseWriter):
         3. INSERT ... ON CONFLICT DO UPDATE
         
         Args:
-            df: 准备好的 DataFrame
-            table_name: 目标表名
-            
-        Returns:
-            int: 写入的记录数
+            exec_ctx: 执行上下文
+            writer_step_ctx: Writer 步骤上下文
+            prepared_df: 经过数据准备后的数据
         """
+        table_name = self.table_name
+        
         # 确定冲突列
         if not self.conflict_columns:
-            if 'stock_code' in df.columns:
+            if 'stock_code' in prepared_df.columns:
                 self.conflict_columns = ['trade_date', 'stock_code']
-            elif 'index_code' in df.columns:
+            elif 'index_code' in prepared_df.columns:
                 self.conflict_columns = ['trade_date', 'index_code']
             else:
                 self.conflict_columns = ['trade_date', 'code']
         
         temp_table = f"tmp_{uuid.uuid4().hex}"
-        columns = [f'"{c}"' for c in df.columns]
+        columns = [f'"{c}"' for c in prepared_df.columns]
         columns_sql = ", ".join(columns)
         
         # 排除冲突列后的更新列
-        update_cols = [c for c in df.columns if c not in self.conflict_columns and c != 'id']
+        update_cols = [c for c in prepared_df.columns if c not in self.conflict_columns and c != 'id']
         update_sql = ", ".join([f'"{c}" = EXCLUDED."{c}"' for c in update_cols])
         conflict_sql = ", ".join([f'"{c}"' for c in self.conflict_columns])
         
         temp_file = f"/tmp/{temp_table}.csv"
-        df.to_csv(temp_file, index=False, header=False)
+        prepared_df.to_csv(temp_file, index=False, header=False)
         
         try:
             with self._db.get_connection() as conn:
@@ -144,7 +146,7 @@ class PostgresWriter(BaseWriter):
                     # 2. COPY 数据
                     with open(temp_file, 'r') as f:
                         cur.copy_expert(
-                            f'COPY "{temp_table}" ({columns_sql}) FROM STDIN WITH (FORMAT CSV, DELIMITER \',\')', 
+                            f'COPY "{temp_table}" ({columns_sql}) FROM STDIN WITH (FORMAT CSV, DELIMITER ",")', 
                             f
                         )
                     
@@ -163,9 +165,10 @@ class PostgresWriter(BaseWriter):
                         """
                     
                     cur.execute(upsert_sql)
-                    row_count = cur.rowcount or len(df)
+                    row_count = cur.rowcount or len(prepared_df)
             
-            return row_count
+            # 标记完成并传递写入的记录数
+            writer_step_ctx.ready(row_count)
             
         finally:
             if os.path.exists(temp_file):
@@ -173,31 +176,32 @@ class PostgresWriter(BaseWriter):
 
     def _get_expected_columns(self) -> List[str]:
         """获取期望的列顺序"""
+        # 使用常量定义审计字段
+        audit_columns = ["data_source", Columns.STEP_PLAN_ID, Columns.ID]
+        
         columns = {
             "t_daily_bar": [
                 "trade_date", "stock_code",
                 "open_price", "high_price", "low_price", "close_price",
                 "volume_qty", "turnover_amt",
                 "pre_close_price", "change_price", "change_pct",
-                "turnover_rate", "adj_type", "is_st", "is_suspended",
-                "data_source", "jnl_plan_id", "jnl_step_id"
-            ],
+                "turnover_rate", "adj_type", "is_st", "is_suspended"
+            ] + audit_columns,
             "t_daily_index": [
                 "trade_date", "index_code",
                 "open_price", "high_price", "low_price", "close_price",
                 "pre_close_price", "change_price", "change_pct",
                 "volume_qty", "turnover_amt", "turnover_rate",
-                "adj_type", "data_source", "jnl_plan_id", "jnl_step_id"
-            ],
+                "adj_type"
+            ] + audit_columns,
             "t_daily_indicator": [
                 "trade_date", "stock_code",
                 "close_price", "turnover_rate", "turnover_rate_f",
                 "volume_ratio", "pe", "pe_ttm", "pb_ratio",
                 "ps", "ps_ttm", "dv_ratio", "dv_ttm",
                 "pcf_ncf_ttm", "total_share", "float_share",
-                "free_share", "total_mv", "circ_mv",
-                "data_source", "jnl_plan_id", "jnl_step_id"
-            ]
+                "free_share", "total_mv", "circ_mv"
+            ] + audit_columns
         }
         return columns.get(self.table_name, [])
 

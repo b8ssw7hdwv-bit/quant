@@ -21,22 +21,22 @@ class BaostockDailyMapper(BaseMapper):
     - 子类只需实现 _map_internal() 核心映射逻辑
     """
 
-    def _map_internal(self, df: pd.DataFrame) -> pd.DataFrame:
+    def _map_internal(self, exec_ctx: ExecutionContext, mapper_step_ctx: MapperStepContext, mapped: pd.DataFrame) -> None:
         """
         实际数据映射逻辑（实现父类抽象方法）
         
         只负责业务特定的字段映射和转换
         
         Args:
-            df: 已经过通用转换的 DataFrame
-            
-        Returns:
-            pd.DataFrame: 映射后的数据
+            exec_ctx: 执行上下文
+            mapper_step_ctx: Mapper 步骤上下文
+            mapped: 经过通用转换后的数据
         """
-        mapped = df.copy()
+        # 复制数据以避免修改原始数据
+        mapped = mapped.copy()
         
         # 判断是指数数据还是股票数据
-        is_index_data = self._is_index_dataframe(df)
+        is_index_data = self._is_index_dataframe(mapped)
         
         # 代码格式转换
         code_column = "index_code" if is_index_data else "code"
@@ -55,7 +55,8 @@ class BaostockDailyMapper(BaseMapper):
         # 添加数据源
         mapped["data_source"] = "baostock"
         
-        return mapped
+        # 标记完成并传递映射后的数据
+        mapper_step_ctx.ready(mapped)
 
     def _calculate_derived_fields(self, df: pd.DataFrame) -> pd.DataFrame:
         """

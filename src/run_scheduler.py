@@ -1,5 +1,4 @@
 """调度器入口程序"""
-import logging
 import os
 import sys
 
@@ -8,9 +7,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.collect.collector import Collector
 from src.config import CONFIG
 from src.schedule.scheduler import Scheduler
+from src.utils.logger import setup_logging, get_logger
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-logger = logging.getLogger(__name__)
+# 配置日志系统
+setup_logging(
+    level="INFO",
+    log_dir="logs",
+    rotation="00:00",  # 每天午夜轮转
+    retention="30 days"  # 保留30天
+)
+
+logger = get_logger(__name__)
 
 
 def build_collector_config(collect) -> dict:

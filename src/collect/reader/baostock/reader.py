@@ -9,7 +9,7 @@ import logging
 from typing import Dict, Any
 
 from ..base import BaseReader
-from ...context import ExecutionContext, PlanInfo
+from ...context import ExecutionContext
 from ...exceptions import DataSourceError
 
 logger = logging.getLogger(__name__)
@@ -26,8 +26,8 @@ class BaostockReader(BaseReader):
     
     _logged_in = False
 
-    def __init__(self, source: str, reader_type: str, config: dict):
-        super().__init__(source, reader_type, config)
+    def __init__(self, config: dict):
+        super().__init__(config)
         
         # Baostock 登录（只在非 Mock 模式下）
         if not self.mock_mode and not BaostockReader._logged_in:
@@ -42,7 +42,7 @@ class BaostockReader(BaseReader):
                 logger.error(f"Baostock login failed: {e}")
                 raise
 
-    def _read_internal(self, params: Dict[str, Any]) -> pd.DataFrame:
+    def _read_internal(self, exec_ctx: ExecutionContext) -> None:
         """
         实际数据读取逻辑（实现父类抽象方法）
         
@@ -51,19 +51,38 @@ class BaostockReader(BaseReader):
         - 流控（父类 read 方法处理）
         - Mock 模式（父类 read 方法处理）
         
+        子类必须在方法开始时调用 exec_ctx.begin_step() 获取上下文
+        并在方法结束前调用 reader_step_ctx.ready() 来标记完成
+        
         Args:
-            params: 请求参数
-            
-        Returns:
-            pd.DataFrame: 读取的数据
+            exec_ctx: 执行上下文
         """
+        # 获取步骤上下文
+        reader_step_ctx = exec_ctx.begin_step()
+        if reader_step_ctx is None:
+            logger.debug("No pending steps available")
+            return
+        
+        step_info = reader_step_ctx.get_step_info()
+        
+        # 构建请求参数
+        params = {
+            "code": step_info.code,
+            "start_date": step_info.timeline_start.strftime("%Y-%m-%d") if step_info.timeline_start else None,
+            "end_date": step_info.timeline_end.strftime("%Y-%m-%d") if step_info.timeline_end else None
+        }
+        
+        # 执行读取
         if self.reader_type == "daily_stock":
-            return self._read_daily_stock(params)
+            df = self._read_daily_stock(params)
         elif self.reader_type == "daily_index":
-            return self._read_daily_index(params)
+            df = self._read_daily_index(params)
         else:
             logger.warning(f"Unknown reader type: {self.reader_type}")
-            return pd.DataFrame()
+            df = pd.DataFrame()
+        
+        # 标记完成
+        reader_step_ctx.ready(df)
 
     def _read_daily_stock(self, params: Dict[str, Any]) -> pd.DataFrame:
         """
@@ -128,9 +147,9 @@ class BaostockReader(BaseReader):
         
         return pd.DataFrame(rows, columns=rs.fields) if rows else pd.DataFrame()
 
-    def _read_from_mock(self, params: dict, plan_info: PlanInfo, date_key: str = "date") -> pd.DataFrame:
+    def _read_from_mock(self, reader_step_ctx) -> pd.DataFrame:
         """从 Mock 目录读取文件（覆盖父类方法）"""
-        return super()._read_from_mock(params, plan_info, date_key)
+        return super()._read_from_mock(reader_step_ctx)
 
     @classmethod
     def logout(cls):

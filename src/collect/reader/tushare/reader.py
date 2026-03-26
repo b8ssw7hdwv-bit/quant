@@ -11,33 +11,37 @@ class TushareReader(BaseReader):
 
     _initialized = False
 
-    def __init__(self, source: str, reader_type: str, config: dict):
-        super().__init__(source, reader_type, config)
+    def __init__(self, config: dict):
+        super().__init__(config)
         if not self.mock_mode and not TushareReader._initialized:
             token = config.get("token") or config.get("config", {}).get("token")
             if token:
                 ts.set_token(token)
             TushareReader._initialized = True
 
-    def read(self, exec_ctx: ExecutionContext) -> None:
+    def _read_internal(self, exec_ctx: ExecutionContext) -> None:
+        """
+        实际数据读取逻辑（实现父类抽象方法）
+        
+        只负责调用 Tushare API，不包含：
+        - 重试逻辑（父类 _read_with_retry 处理）
+        - 流控（父类 read 方法处理）
+        - Mock 模式（父类 read 方法处理）
+        
+        子类必须在方法开始时调用 exec_ctx.begin_step() 获取上下文
+        并在方法结束前调用 reader_step_ctx.ready() 来标记完成
+        
+        Args:
+            exec_ctx: 执行上下文
+        """
+        # 获取步骤上下文
         reader_step_ctx = exec_ctx.begin_step()
         if reader_step_ctx is None:
             return
 
         step_info = reader_step_ctx.get_step_info()
-        params = self._build_params(step_info)
-
-        try:
-            if self.mock_mode:
-                df = self._read_from_mock(params, exec_ctx.get_plan(), date_key="trade_date")
-            else:
-                df = self._call_with_retry(lambda: self._read_remote(params))
-            self._finalize_read(exec_ctx, reader_step_ctx, df)
-        except Exception as exc:
-            reader_step_ctx.fail(str(exc))
-            raise
-
-    def _build_params(self, step_info) -> dict:
+        
+        # 构建请求参数
         params = {}
         if step_info.code:
             params["code"] = step_info.code
@@ -51,14 +55,17 @@ class TushareReader(BaseReader):
             params["start_date"] = step_info.timeline_start.strftime("%Y%m%d")
         if step_info.timeline_end:
             params["end_date"] = step_info.timeline_end.strftime("%Y%m%d")
-        return params
-
-    def _read_remote(self, params: dict) -> pd.DataFrame:
+        
+        # 执行读取
         if self.reader_type == "daily_stock":
-            return self.read_daily_stock(params)
-        if self.reader_type == "daily_index":
-            return self.read_daily_index(params)
-        return pd.DataFrame()
+            df = self.read_daily_stock(params)
+        elif self.reader_type == "daily_index":
+            df = self.read_daily_index(params)
+        else:
+            df = pd.DataFrame()
+        
+        # 标记完成
+        reader_step_ctx.ready(df)
 
     def read_daily_stock(self, params: dict) -> pd.DataFrame:
         pro = ts.pro_api()
