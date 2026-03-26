@@ -7,7 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
     <script>
         tailwind.config = {
             theme: {
@@ -21,150 +21,469 @@
                         light: '#f8fafc'
                     },
                     fontFamily: {
-                        sans: ['Noto Sans SC', 'sans-serif'],
-                        serif: ['Noto Serif SC', 'serif']
+                        sans: ['Noto Sans SC', 'sans-serif']
                     }
                 }
             }
         }
     </script>
-    <style type="text/tailwindcss">
-        @layer utilities {
-            .content-auto {
-                content-visibility: auto;
-            }
-            .card-shadow {
-                box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-            }
-            .transition-all-300 {
-                transition: all 300ms ease-in-out;
-            }
-            .bg-gradient-dark {
-                background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-            }
-            .text-gradient {
-                background-clip: text;
-                -webkit-background-clip: text;
-                color: transparent;
-                background-image: linear-gradient(90deg, #3b82f6, #10b981);
-            }
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        input[type="text"],
+        input[type="number"],
+        input[type="date"],
+        input[type="search"],
+        select,
+        textarea {
+            user-select: text !important;
+            -webkit-user-select: text !important;
+            -moz-user-select: text !important;
+            -ms-user-select: text !important;
+        }
+        
+        input, select, textarea {
+            user-select: text;
+            -webkit-user-select: text;
+            -moz-user-select: text;
+            -ms-user-select: text;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            min-height: 100vh;
+            font-family: 'Noto Sans SC', sans-serif;
+        }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15);
+        }
+        
+        .glass-button {
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+        
+        .glass-button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        
+        .glass-input {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+        }
+        
+        .glass-input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
+        
+        .glass-input:focus {
+            outline: none;
+            border-color: rgba(255, 255, 255, 0.5);
+            box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.1);
+        }
+        
+        input, select, textarea {
+            user-select: text;
+            -webkit-user-select: text;
+            -moz-user-select: text;
+            -ms-user-select: text;
+        }
+        
+        .nav-item {
+            transition: all 0.3s ease;
+        }
+        
+        .nav-item:hover, .nav-item.active {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .status-running {
+            background: rgba(16, 185, 129, 0.3);
+            color: #86efac;
+            border: 1px solid rgba(16, 185, 129, 0.5);
+        }
+        
+        .status-finished {
+            background: rgba(59, 130, 246, 0.3);
+            color: #93c5fd;
+            border: 1px solid rgba(59, 130, 246, 0.5);
+        }
+        
+        .status-error {
+            background: rgba(239, 68, 68, 0.3);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.5);
+        }
+        
+        .status-pending {
+            background: rgba(245, 158, 11, 0.3);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.5);
+        }
+        
+        .progress-bar {
+            height: 8px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.2);
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+        
+        .tab-button {
+            transition: all 0.3s ease;
+        }
+        
+        .tab-button.active {
+            background: rgba(255, 255, 255, 0.3);
+            border-bottom: 2px solid white;
+        }
+        
+        table {
+            width: 100%;
+        }
+        
+        th {
+            text-align: left;
+            padding: 12px 16px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 12px;
+            font-weight: 500;
+            text-transform: uppercase;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        td {
+            padding: 12px 16px;
+            color: white;
+            font-size: 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+        
+        .page-button {
+            transition: all 0.2s ease;
+        }
+        
+        .page-button:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .page-button.active {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        
+        .page-button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.3s ease forwards;
+        }
+        
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+        
+        .detail-panel-overlay {
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            display: flex;
+            justify-content: flex-end;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        
+        .detail-panel-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .detail-panel {
+            width: 500px;
+            max-width: 90vw;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.9) 0%, rgba(118, 75, 162, 0.9) 50%, rgba(240, 147, 251, 0.9) 100%);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            box-shadow: -8px 0 32px rgba(0, 0, 0, 0.3);
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+            overflow-y: auto;
+        }
+        
+        .detail-panel-overlay.active .detail-panel {
+            transform: translateX(0);
+        }
+        
+        .detail-panel-header {
+            padding: 24px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            background: rgba(0, 0, 0, 0.1);
+        }
+        
+        .detail-panel-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+        
+        .detail-panel-close {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s ease;
+        }
+        
+        .detail-panel-close:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .detail-panel-content {
+            padding: 24px;
+        }
+        
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        
+        .detail-full {
+            grid-column: 1 / -1;
+        }
+        
+        .detail-item {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 16px;
+            transition: all 0.2s ease;
+        }
+        
+        .detail-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+        
+        .detail-label {
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.6);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 500;
+        }
+        
+        .detail-value {
+            font-size: 0.95rem;
+            color: white;
+            font-weight: 500;
+            word-break: break-all;
+            line-height: 1.5;
+        }
+        
+        .detail-section-title {
+            font-size: 0.875rem;
+            color: rgba(255, 255, 255, 0.8);
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+            font-weight: 600;
         }
     </style>
 </head>
-<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-screen">
+<body class="text-white">
     <!-- 顶部导航栏 -->
-    <header class="bg-white dark:bg-gray-800 shadow-md fixed top-0 left-0 right-0 z-50">
-        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
-            <div class="flex items-center space-x-2">
-                <i class="fa fa-line-chart text-primary text-2xl"></i>
-                <h1 class="text-xl font-serif font-bold text-gradient">量化数据采集系统</h1>
-            </div>
-            <nav class="hidden md:flex space-x-6">
-                <a href="#dashboard" class="font-medium text-primary border-b-2 border-primary">仪表盘</a>
-                <a href="#scheduler" class="font-medium hover:text-primary transition-all-300">调度器</a>
-                <a href="#plan" class="font-medium hover:text-primary transition-all-300">采集计划</a>
-                <a href="#logs" class="font-medium hover:text-primary transition-all-300">日志管理</a>
-            </nav>
-            <div class="flex items-center space-x-4">
-                <button id="theme-toggle" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-all-300">
-                    <i class="fa fa-moon-o dark:hidden"></i>
-                    <i class="fa fa-sun-o hidden dark:block"></i>
-                </button>
-                <div class="relative">
-                    <button class="flex items-center space-x-2 p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-all-300">
-                        <i class="fa fa-user-circle text-lg"></i>
-                        <span class="hidden md:inline">管理员</span>
+    <header class="glass sticky top-0 z-50">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center">
+                        <i class="fa fa-line-chart text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold">量化数据采集系统</h1>
+                        <p class="text-xs text-white/60">运维管理平台</p>
+                    </div>
+                </div>
+                <nav class="flex space-x-1">
+                    <button onclick="switchSection('dashboard')" class="nav-item active px-4 py-2 rounded-lg text-sm font-medium" data-section="dashboard">
+                        <i class="fa fa-dashboard mr-2"></i>仪表盘
                     </button>
+                    <button onclick="switchSection('monitor')" class="nav-item px-4 py-2 rounded-lg text-sm font-medium" data-section="monitor">
+                        <i class="fa fa-tachometer mr-2"></i>系统监控
+                    </button>
+                    <button onclick="switchSection('scheduler')" class="nav-item px-4 py-2 rounded-lg text-sm font-medium" data-section="scheduler">
+                        <i class="fa fa-clock-o mr-2"></i>调度器
+                    </button>
+                    <button onclick="switchSection('plans')" class="nav-item px-4 py-2 rounded-lg text-sm font-medium" data-section="plans">
+                        <i class="fa fa-calendar mr-2"></i>采集计划
+                    </button>
+                    <button onclick="switchSection('logs')" class="nav-item px-4 py-2 rounded-lg text-sm font-medium" data-section="logs">
+                        <i class="fa fa-list-alt mr-2"></i>日志管理
+                    </button>
+                </nav>
+                <div class="flex items-center space-x-4">
+                    <button onclick="refreshAllData()" class="glass-button px-4 py-2 rounded-lg text-sm font-medium">
+                        <i class="fa fa-refresh mr-2"></i>刷新
+                    </button>
+                    <div class="flex items-center space-x-2">
+                        <div class="w-8 h-8 rounded-full bg-gradient-to-br from-green-400 to-blue-500 flex items-center justify-center">
+                            <i class="fa fa-user"></i>
+                        </div>
+                        <span class="text-sm font-medium">管理员</span>
+                    </div>
                 </div>
             </div>
         </div>
     </header>
 
     <!-- 主内容区 -->
-    <main class="container mx-auto px-4 pt-20 pb-10">
+    <main class="container mx-auto px-6 py-8">
         <!-- 仪表盘部分 -->
-        <section id="dashboard" class="mb-10">
-            <div class="flex justify-between items-center mb-6">
-                <h2 class="text-2xl font-serif font-bold">系统仪表盘</h2>
-                <div class="flex space-x-2">
-                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300 flex items-center">
-                        <i class="fa fa-refresh mr-2"></i>刷新数据
-                    </button>
-                </div>
+        <section id="section-dashboard" class="fade-in">
+            <div class="flex items-center justify-between mb-8">
+                <h2 class="text-2xl font-bold">系统仪表盘</h2>
+                <div class="text-white/60 text-sm" id="last-update-time"></div>
             </div>
 
             <!-- 状态卡片 -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                <!-- 计划总数 -->
-                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow transition-all-300 hover:shadow-lg">
+                <div class="glass-card rounded-2xl p-6">
                     <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-gray-500 dark:text-gray-400 font-medium">计划总数</h3>
-                        <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
-                            <i class="fa fa-calendar text-primary text-xl"></i>
+                        <div class="w-12 h-12 rounded-xl bg-blue-500/30 flex items-center justify-center">
+                            <i class="fa fa-calendar text-2xl text-blue-300"></i>
                         </div>
+                        <span class="text-green-300 text-sm"><i class="fa fa-arrow-up mr-1"></i>+2 本周</span>
                     </div>
-                    <div class="flex items-baseline">
-                        <span class="text-3xl font-bold">24</span>
-                        <span class="ml-2 text-green-500 text-sm font-medium">+2 本周</span>
-                    </div>
+                    <div class="text-3xl font-bold mb-1" id="stat-plan-count">--</div>
+                    <div class="text-white/60 text-sm">计划总数</div>
                 </div>
 
-                <!-- 运行中计划 -->
-                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow transition-all-300 hover:shadow-lg">
+                <div class="glass-card rounded-2xl p-6">
                     <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-gray-500 dark:text-gray-400 font-medium">运行中计划</h3>
-                        <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900 flex items-center justify-center">
-                            <i class="fa fa-play text-secondary text-xl"></i>
+                        <div class="w-12 h-12 rounded-xl bg-green-500/30 flex items-center justify-center">
+                            <i class="fa fa-play text-2xl text-green-300"></i>
                         </div>
+                        <span class="text-green-300 text-sm"><i class="fa fa-circle-o mr-1"></i>运行中</span>
                     </div>
-                    <div class="flex items-baseline">
-                        <span class="text-3xl font-bold">8</span>
-                        <span class="ml-2 text-green-500 text-sm font-medium">3 正在执行</span>
-                    </div>
+                    <div class="text-3xl font-bold mb-1" id="stat-running-count">--</div>
+                    <div class="text-white/60 text-sm">运行中计划</div>
                 </div>
 
-                <!-- 待处理任务 -->
-                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow transition-all-300 hover:shadow-lg">
+                <div class="glass-card rounded-2xl p-6">
                     <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-gray-500 dark:text-gray-400 font-medium">待处理任务</h3>
-                        <div class="w-10 h-10 rounded-full bg-yellow-100 dark:bg-yellow-900 flex items-center justify-center">
-                            <i class="fa fa-clock-o text-warning text-xl"></i>
+                        <div class="w-12 h-12 rounded-xl bg-yellow-500/30 flex items-center justify-center">
+                            <i class="fa fa-clock-o text-2xl text-yellow-300"></i>
                         </div>
+                        <span class="text-yellow-300 text-sm"><i class="fa fa-arrow-up mr-1"></i>+24 今日</span>
                     </div>
-                    <div class="flex items-baseline">
-                        <span class="text-3xl font-bold">156</span>
-                        <span class="ml-2 text-yellow-500 text-sm font-medium">+24 今日</span>
-                    </div>
+                    <div class="text-3xl font-bold mb-1" id="stat-pending-count">--</div>
+                    <div class="text-white/60 text-sm">待处理任务</div>
                 </div>
 
-                <!-- 错误任务 -->
-                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow transition-all-300 hover:shadow-lg">
+                <div class="glass-card rounded-2xl p-6">
                     <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-gray-500 dark:text-gray-400 font-medium">错误任务</h3>
-                        <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900 flex items-center justify-center">
-                            <i class="fa fa-exclamation-circle text-danger text-xl"></i>
+                        <div class="w-12 h-12 rounded-xl bg-red-500/30 flex items-center justify-center">
+                            <i class="fa fa-exclamation-circle text-2xl text-red-300"></i>
                         </div>
+                        <span class="text-red-300 text-sm"><i class="fa fa-times-circle mr-1"></i>需关注</span>
                     </div>
-                    <div class="flex items-baseline">
-                        <span class="text-3xl font-bold">5</span>
-                        <span class="ml-2 text-red-500 text-sm font-medium">2 今日</span>
-                    </div>
+                    <div class="text-3xl font-bold mb-1" id="stat-error-count">--</div>
+                    <div class="text-white/60 text-sm">错误任务</div>
                 </div>
             </div>
 
-            <!-- 图表部分 -->
+            <!-- 图表区域 -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-                <!-- 计划状态分布 -->
-                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
-                    <h3 class="text-lg font-medium mb-4">计划状态分布</h3>
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4">计划状态分布</h3>
                     <div class="h-64">
                         <canvas id="planStatusChart"></canvas>
                     </div>
                 </div>
 
-                <!-- 任务执行趋势 -->
-                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
-                    <h3 class="text-lg font-medium mb-4">任务执行趋势</h3>
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4">任务执行趋势</h3>
                     <div class="h-64">
                         <canvas id="taskTrendChart"></canvas>
                     </div>
@@ -172,406 +491,436 @@
             </div>
         </section>
 
-        <!-- 调度器部分 -->
-        <section id="scheduler" class="mb-10">
-            <div class="flex justify-between items-center mb-6">
-                <h2 class="text-2xl font-serif font-bold">调度器管理</h2>
-                <div class="flex space-x-2">
-                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300 flex items-center">
-                        <i class="fa fa-plus mr-2"></i>添加任务
-                    </button>
+        <!-- 系统监控部分 -->
+        <section id="section-monitor" class="hidden fade-in">
+            <div class="flex items-center justify-between mb-8">
+                <h2 class="text-2xl font-bold">系统监控</h2>
+                <div class="text-white/60 text-sm" id="monitor-update-time"></div>
+            </div>
+
+            <!-- 系统资源 -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4 flex items-center">
+                        <i class="fa fa-microchip mr-2"></i>CPU 使用率
+                    </h3>
+                    <div class="text-4xl font-bold mb-4" id="cpu-percent">--%</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill bg-gradient-to-r from-blue-400 to-blue-600" id="cpu-bar" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4 flex items-center">
+                        <i class="fa fa-memory mr-2"></i>内存使用
+                    </h3>
+                    <div class="text-4xl font-bold mb-4" id="memory-percent">--%</div>
+                    <div class="text-sm text-white/60 mb-2" id="memory-detail">--</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill bg-gradient-to-r from-green-400 to-green-600" id="memory-bar" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4 flex items-center">
+                        <i class="fa fa-hdd-o mr-2"></i>磁盘使用
+                    </h3>
+                    <div class="text-4xl font-bold mb-4" id="disk-percent">--%</div>
+                    <div class="text-sm text-white/60 mb-2" id="disk-detail">--</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill bg-gradient-to-r from-purple-400 to-purple-600" id="disk-bar" style="width: 0%"></div>
+                    </div>
                 </div>
             </div>
 
-            <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
-                <div class="mb-6">
-                    <div class="flex flex-wrap gap-4">
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">任务名称</label>
-                            <input type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
+            <!-- 连接池和线程池 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4 flex items-center">
+                        <i class="fa fa-database mr-2"></i>数据库连接池
+                    </h3>
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-blue-300" id="conn-active">--</div>
+                            <div class="text-xs text-white/60">活跃连接</div>
                         </div>
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">状态</label>
-                            <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
-                                <option value="">全部</option>
-                                <option value="running">运行中</option>
-                                <option value="paused">已暂停</option>
-                                <option value="error">错误</option>
-                            </select>
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-green-300" id="conn-idle">--</div>
+                            <div class="text-xs text-white/60">空闲连接</div>
                         </div>
-                        <div class="flex items-end">
-                            <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300">
-                                <i class="fa fa-search mr-2"></i>查询
-                            </button>
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-yellow-300" id="conn-min">--</div>
+                            <div class="text-xs text-white/60">最小连接</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-purple-300" id="conn-max">--</div>
+                            <div class="text-xs text-white/60">最大连接</div>
                         </div>
                     </div>
                 </div>
 
-                <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4 flex items-center">
+                        <i class="fa fa-tasks mr-2"></i>线程池
+                    </h3>
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-blue-300" id="thread-active">--</div>
+                            <div class="text-xs text-white/60">活跃线程</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-green-300" id="thread-idle">--</div>
+                            <div class="text-xs text-white/60">空闲线程</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-purple-300" id="thread-max">--</div>
+                            <div class="text-xs text-white/60">最大线程</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-yellow-300" id="thread-pending">--</div>
+                            <div class="text-xs text-white/60">等待任务</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 任务统计 -->
+            <div class="glass-card rounded-2xl p-6">
+                <h3 class="text-lg font-semibold mb-4 flex items-center">
+                    <i class="fa fa-bar-chart mr-2"></i>任务统计
+                </h3>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <div class="text-center p-4 rounded-xl bg-white/5">
+                        <div class="text-2xl font-bold text-blue-300" id="stat-total">--</div>
+                        <div class="text-xs text-white/60">总任务数</div>
+                    </div>
+                    <div class="text-center p-4 rounded-xl bg-white/5">
+                        <div class="text-2xl font-bold text-green-300" id="stat-success">--</div>
+                        <div class="text-xs text-white/60">成功任务</div>
+                    </div>
+                    <div class="text-center p-4 rounded-xl bg-white/5">
+                        <div class="text-2xl font-bold text-red-300" id="stat-failed">--</div>
+                        <div class="text-xs text-white/60">失败任务</div>
+                    </div>
+                    <div class="text-center p-4 rounded-xl bg-white/5">
+                        <div class="text-2xl font-bold text-purple-300" id="stat-success-rate">--%</div>
+                        <div class="text-xs text-white/60">成功率</div>
+                    </div>
+                </div>
+
+                <!-- 运行中任务 -->
+                <h4 class="text-md font-medium mb-3 text-white/80">运行中任务</h4>
+                <div class="overflow-x-auto mb-6">
+                    <table id="running-tasks-table">
                         <thead>
                             <tr>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">任务ID</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">任务名称</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">调度表达式</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">下次执行时间</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">状态</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">操作</th>
+                                <th>任务ID</th>
+                                <th>任务名称</th>
+                                <th>开始时间</th>
+                                <th>状态</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            <!-- 模拟数据 -->
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">job_001</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">股票历史日K采集</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">0 17 * * *</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-24 17:00:00</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">运行中</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <button class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-pause"></i></button>
-                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
-                                </td>
+                        <tbody id="running-tasks-body">
+                            <tr><td colspan="4" class="text-center text-white/50">暂无运行中任务</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- 历史任务 -->
+                <h4 class="text-md font-medium mb-3 text-white/80">任务历史</h4>
+                <div class="overflow-x-auto">
+                    <table id="task-history-table">
+                        <thead>
+                            <tr>
+                                <th>任务ID</th>
+                                <th>任务名称</th>
+                                <th>开始时间</th>
+                                <th>耗时</th>
+                                <th>状态</th>
                             </tr>
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">job_002</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">财务数据采集</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">0 1 * * 1</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-27 01:00:00</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">运行中</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <button class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-pause"></i></button>
-                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
-                                </td>
+                        </thead>
+                        <tbody id="task-history-body">
+                            <tr><td colspan="5" class="text-center text-white/50">暂无任务历史</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 调度器部分 -->
+        <section id="section-scheduler" class="hidden fade-in">
+            <div class="flex items-center justify-between mb-8">
+                <h2 class="text-2xl font-bold">调度器管理</h2>
+                <button onclick="showAddSchedulerModal()" class="glass-button px-4 py-2 rounded-lg font-medium">
+                    <i class="fa fa-plus mr-2"></i>添加任务
+                </button>
+            </div>
+
+            <!-- 筛选器 -->
+            <div class="glass-card rounded-2xl p-6 mb-6">
+                <div class="flex flex-wrap gap-4 items-end">
+                    <div class="flex-1 min-w-[200px]">
+                        <label class="block text-sm text-white/70 mb-2">任务名称</label>
+                        <input type="text" id="scheduler-task-name" class="glass-input w-full px-4 py-2 rounded-lg" placeholder="搜索任务...">
+                    </div>
+                    <div class="flex-1 min-w-[200px]">
+                        <label class="block text-sm text-white/70 mb-2">状态</label>
+                        <select id="scheduler-status" class="glass-input w-full px-4 py-2 rounded-lg">
+                            <option value="">全部</option>
+                            <option value="running">运行中</option>
+                            <option value="paused">已暂停</option>
+                        </select>
+                    </div>
+                    <button onclick="state.scheduler.page = 1; loadSchedulerTasks();" class="glass-button px-6 py-2 rounded-lg font-medium">
+                        <i class="fa fa-search mr-2"></i>查询
+                    </button>
+                </div>
+            </div>
+
+            <!-- 调度器任务列表 -->
+            <div class="glass-card rounded-2xl p-6">
+                <div class="overflow-x-auto mb-6">
+                    <table id="scheduler-table">
+                        <thead>
+                            <tr>
+                                <th>任务ID</th>
+                                <th>任务名称</th>
+                                <th>调度表达式</th>
+                                <th>下次执行时间</th>
+                                <th>状态</th>
+                                <th>操作</th>
                             </tr>
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">job_003</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">指数数据采集</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">0 18 * * *</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-24 18:00:00</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">已暂停</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <button class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-play"></i></button>
-                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
-                                </td>
-                            </tr>
+                        </thead>
+                        <tbody id="scheduler-body">
+                            <tr><td colspan="6" class="text-center text-white/50">加载中...</td></tr>
                         </tbody>
                     </table>
                 </div>
 
                 <!-- 分页 -->
-                <div class="flex justify-between items-center mt-6">
-                    <div class="text-sm text-gray-500 dark:text-gray-400">
-                        显示 1-3 条，共 10 条
-                    </div>
-                    <div class="flex space-x-1">
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50" disabled>
-                            <i class="fa fa-chevron-left"></i>
-                        </button>
-                        <button class="px-3 py-1 border border-primary bg-primary text-white rounded-md">1</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">2</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">3</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
-                            <i class="fa fa-chevron-right"></i>
-                        </button>
-                    </div>
+                <div class="flex items-center justify-between">
+                    <div class="text-sm text-white/60" id="scheduler-pagination-info">显示 0-0 条，共 0 条</div>
+                    <div class="flex space-x-2" id="scheduler-pagination-buttons"></div>
                 </div>
             </div>
         </section>
 
         <!-- 采集计划部分 -->
-        <section id="plan" class="mb-10">
-            <div class="flex justify-between items-center mb-6">
-                <h2 class="text-2xl font-serif font-bold">采集计划管理</h2>
-                <div class="flex space-x-2">
-                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300 flex items-center">
-                        <i class="fa fa-plus mr-2"></i>创建计划
+        <section id="section-plans" class="hidden fade-in">
+            <div class="flex items-center justify-between mb-8">
+                <h2 class="text-2xl font-bold">采集计划管理</h2>
+                <button onclick="showAddPlanModal()" class="glass-button px-4 py-2 rounded-lg font-medium">
+                    <i class="fa fa-plus mr-2"></i>创建计划
+                </button>
+            </div>
+
+            <!-- 筛选器 -->
+            <div class="glass-card rounded-2xl p-6 mb-6">
+                <div class="flex flex-wrap gap-4 items-end mb-4">
+                    <div class="flex-1 min-w-[150px]">
+                        <label class="block text-sm text-white/70 mb-2">计划ID</label>
+                        <input type="number" id="plan-id" class="glass-input w-full px-4 py-2 rounded-lg" placeholder="计划ID" onkeypress="if(event.key==='Enter'){state.plans.page=1;loadPlans();}">
+                    </div>
+                    <div class="flex-1 min-w-[180px]">
+                        <label class="block text-sm text-white/70 mb-2">计划名称</label>
+                        <input type="text" id="plan-name" class="glass-input w-full px-4 py-2 rounded-lg" placeholder="搜索计划..." onkeypress="if(event.key==='Enter'){state.plans.page=1;loadPlans();}">
+                    </div>
+                    <div class="flex-1 min-w-[150px]">
+                        <label class="block text-sm text-white/70 mb-2">业务类型</label>
+                        <select id="plan-business-type" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.plans.page=1;loadPlans();">
+                            <option value="">全部</option>
+                            <option value="行情">行情</option>
+                            <option value="估值">估值</option>
+                            <option value="利润">利润</option>
+                            <option value="资产负债">资产负债</option>
+                            <option value="现金流量">现金流量</option>
+                            <option value="经营">经营</option>
+                            <option value="成长">成长</option>
+                            <option value="杜邦">杜邦</option>
+                            <option value="业绩预报">业绩预报</option>
+                            <option value="业绩快报">业绩快报</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 min-w-[150px]">
+                        <label class="block text-sm text-white/70 mb-2">匹配策略</label>
+                        <select id="plan-matching-strategy" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.plans.page=1;loadPlans();">
+                            <option value="">全部</option>
+                            <option value="timeline">时间线</option>
+                            <option value="code">代码</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-4 items-end">
+                    <div class="flex-1 min-w-[150px]">
+                        <label class="block text-sm text-white/70 mb-2">切片策略</label>
+                        <select id="plan-timeline-cut" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.plans.page=1;loadPlans();">
+                            <option value="">全部</option>
+                            <option value="1m">1分钟</option>
+                            <option value="5m">5分钟</option>
+                            <option value="15m">15分钟</option>
+                            <option value="30m">30分钟</option>
+                            <option value="60m">60分钟</option>
+                            <option value="120m">120分钟</option>
+                            <option value="day">天</option>
+                            <option value="week">周</option>
+                            <option value="month">月</option>
+                            <option value="quarter">季</option>
+                            <option value="year">年</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 min-w-[150px]">
+                        <label class="block text-sm text-white/70 mb-2">数据源</label>
+                        <select id="plan-source" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.plans.page=1;loadPlans();">
+                            <option value="">全部</option>
+                            <option value="tushare">Tushare</option>
+                            <option value="baostock">Baostock</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 min-w-[150px]">
+                        <label class="block text-sm text-white/70 mb-2">状态</label>
+                        <select id="plan-status" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.plans.page=1;loadPlans();">
+                            <option value="">全部</option>
+                            <option value="initializing">初始化</option>
+                            <option value="running">运行中</option>
+                            <option value="finished">已完成</option>
+                        </select>
+                    </div>
+                    <button onclick="state.plans.page = 1; loadPlans();" class="glass-button px-6 py-2 rounded-lg font-medium">
+                        <i class="fa fa-search mr-2"></i>查询
                     </button>
                 </div>
             </div>
 
-            <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
-                <div class="mb-6">
-                    <div class="flex flex-wrap gap-4">
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">计划名称</label>
-                            <input type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
-                        </div>
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">数据源</label>
-                            <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
-                                <option value="">全部</option>
-                                <option value="tushare">Tushare</option>
-                                <option value="baostock">Baostock</option>
-                            </select>
-                        </div>
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">状态</label>
-                            <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
-                                <option value="">全部</option>
-                                <option value="initializing">初始化</option>
-                                <option value="running">运行中</option>
-                                <option value="finished">已完成</option>
-                            </select>
-                        </div>
-                        <div class="flex items-end">
-                            <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300">
-                                <i class="fa fa-search mr-2"></i>查询
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+            <!-- 计划列表 -->
+            <div class="glass-card rounded-2xl p-6">
+                <div class="overflow-x-auto mb-6">
+                    <table id="plans-table">
                         <thead>
                             <tr>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">计划ID</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">计划名称</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">数据源</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">业务类型</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">匹配策略</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">状态</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">创建时间</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">操作</th>
+                                <th>计划ID</th>
+                                <th>计划名称</th>
+                                <th>数据源</th>
+                                <th>业务类型</th>
+                                <th>匹配策略</th>
+                                <th>状态</th>
+                                <th>创建时间</th>
+                                <th>操作</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            <!-- 模拟数据 -->
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">股票历史日K时间线追溯_今年</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">tushare</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">行情</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">timeline</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">运行中</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-20 10:00:00</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <a href="#logs" class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-eye"></i> 查看日志</a>
-                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
-                                </td>
-                            </tr>
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">财务数据采集_季度</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">tushare</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">财务</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">code</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">已完成</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-15 09:00:00</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <a href="#logs" class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-eye"></i> 查看日志</a>
-                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
-                                </td>
-                            </tr>
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">3</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">指数数据采集</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">baostock</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">行情</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">timeline</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">初始化</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-24 14:00:00</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <a href="#logs" class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-eye"></i> 查看日志</a>
-                                    <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
-                                </td>
-                            </tr>
+                        <tbody id="plans-body">
+                            <tr><td colspan="8" class="text-center text-white/50">加载中...</td></tr>
                         </tbody>
                     </table>
                 </div>
 
                 <!-- 分页 -->
-                <div class="flex justify-between items-center mt-6">
-                    <div class="text-sm text-gray-500 dark:text-gray-400">
-                        显示 1-3 条，共 24 条
-                    </div>
-                    <div class="flex space-x-1">
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50" disabled>
-                            <i class="fa fa-chevron-left"></i>
-                        </button>
-                        <button class="px-3 py-1 border border-primary bg-primary text-white rounded-md">1</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">2</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">3</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
-                            <i class="fa fa-chevron-right"></i>
-                        </button>
-                    </div>
+                <div class="flex items-center justify-between">
+                    <div class="text-sm text-white/60" id="plans-pagination-info">显示 0-0 条，共 0 条</div>
+                    <div class="flex space-x-2" id="plans-pagination-buttons"></div>
                 </div>
             </div>
         </section>
 
         <!-- 日志管理部分 -->
-        <section id="logs" class="mb-10">
-            <div class="flex justify-between items-center mb-6">
-                <h2 class="text-2xl font-serif font-bold">日志管理</h2>
-                <div class="flex space-x-2">
-                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300 flex items-center">
-                        <i class="fa fa-download mr-2"></i>导出日志
+        <section id="section-logs" class="hidden fade-in">
+            <div class="flex items-center justify-between mb-8">
+                <h2 class="text-2xl font-bold">日志管理</h2>
+                <button onclick="exportLogs()" class="glass-button px-4 py-2 rounded-lg font-medium">
+                    <i class="fa fa-download mr-2"></i>导出日志
+                </button>
+            </div>
+
+            <!-- 日志类型切换 -->
+            <div class="flex space-x-1 mb-6 glass-card rounded-xl p-1">
+                <button onclick="switchLogType('timeline')" class="tab-button active flex-1 py-2 px-4 rounded-lg font-medium" data-log-type="timeline">
+                    时间线日志
+                </button>
+                <button onclick="switchLogType('code_period')" class="tab-button flex-1 py-2 px-4 rounded-lg font-medium" data-log-type="code_period">
+                    编码周期日志
+                </button>
+                <button onclick="switchLogType('code_min')" class="tab-button flex-1 py-2 px-4 rounded-lg font-medium" data-log-type="code_min">
+                    编码分钟日志
+                </button>
+            </div>
+
+            <!-- 筛选器 -->
+            <div class="glass-card rounded-2xl p-6 mb-6">
+                <div class="flex flex-wrap gap-4 items-end mb-4">
+                    <div class="flex-1 min-w-[200px]">
+                        <label class="block text-sm text-white/70 mb-2">计划ID</label>
+                        <input type="text" id="log-plan-id" class="glass-input w-full px-4 py-2 rounded-lg" placeholder="计划ID" onkeypress="if(event.key==='Enter'){state.logs.page=1;loadLogs();}">
+                    </div>
+                    <div class="flex-1 min-w-[200px]" id="log-code-filter">
+                        <label class="block text-sm text-white/70 mb-2">代码</label>
+                        <input type="text" id="log-code" class="glass-input w-full px-4 py-2 rounded-lg" placeholder="代码" onkeypress="if(event.key==='Enter'){state.logs.page=1;loadLogs();}">
+                    </div>
+                    <div class="flex-1 min-w-[200px]" id="log-period-filter">
+                        <label class="block text-sm text-white/70 mb-2">周期</label>
+                        <select id="log-period" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.logs.page=1;loadLogs();">
+                            <option value="">全部</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 min-w-[200px]">
+                        <label class="block text-sm text-white/70 mb-2">状态</label>
+                        <select id="log-status" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.logs.page=1;loadLogs();">
+                            <option value="">全部</option>
+                            <option value="pending">待处理</option>
+                            <option value="processing">处理中</option>
+                            <option value="done">已完成</option>
+                            <option value="error">错误</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-4 items-end">
+                    <div class="flex-1 min-w-[200px]">
+                        <label class="block text-sm text-white/70 mb-2">开始日期</label>
+                        <input type="date" id="log-start-date" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.logs.page=1;loadLogs();">
+                    </div>
+                    <div class="flex-1 min-w-[200px]">
+                        <label class="block text-sm text-white/70 mb-2">结束日期</label>
+                        <input type="date" id="log-end-date" class="glass-input w-full px-4 py-2 rounded-lg" onchange="state.logs.page=1;loadLogs();">
+                    </div>
+                    <button onclick="state.logs.page = 1; loadLogs();" class="glass-button px-6 py-2 rounded-lg font-medium">
+                        <i class="fa fa-search mr-2"></i>查询
                     </button>
                 </div>
             </div>
 
-            <!-- 日志类型切换 -->
-            <div class="mb-6 flex border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-                <button class="flex-1 py-2 px-4 bg-primary text-white font-medium">时间线日志</button>
-                <button class="flex-1 py-2 px-4 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">编码周期日志</button>
-                <button class="flex-1 py-2 px-4 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">编码分钟日志</button>
-            </div>
-
-            <div class="bg-white dark:bg-gray-800 rounded-xl p-6 card-shadow">
-                <div class="mb-6">
-                    <div class="flex flex-wrap gap-4">
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">计划ID</label>
-                            <input type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
-                        </div>
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">状态</label>
-                            <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary">
-                                <option value="">全部</option>
-                                <option value="pending">待处理</option>
-                                <option value="processing">处理中</option>
-                                <option value="done">已完成</option>
-                                <option value="error">错误</option>
-                            </select>
-                        </div>
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">日期范围</label>
-                            <input type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary" placeholder="2026-03-01 至 2026-03-24">
-                        </div>
-                        <div class="flex items-end">
-                            <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-all-300">
-                                <i class="fa fa-search mr-2"></i>查询
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                        <thead>
-                            <tr>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">日志ID</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">计划ID</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">周期</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">时间</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">状态</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">读取记录</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">写入记录</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">操作</th>
-                            </tr>
+            <!-- 日志列表 -->
+            <div class="glass-card rounded-2xl p-6">
+                <div class="overflow-x-auto mb-6">
+                    <table id="logs-table" class="min-w-[1400px]">
+                        <thead id="logs-table-head">
                         </thead>
-                        <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            <!-- 模拟数据 -->
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">D</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-23</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">已完成</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">244</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">244</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
-                                </td>
-                            </tr>
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">D</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-22</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">已完成</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">244</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">244</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
-                                </td>
-                            </tr>
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">3</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">D</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-21</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">错误</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">0</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">0</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
-                                </td>
-                            </tr>
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">4</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">1</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">D</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">2026-03-20</td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">处理中</span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">120</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">0</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
-                                </td>
-                            </tr>
+                        <tbody id="logs-body">
+                            <tr><td colspan="10" class="text-center text-white/50">加载中...</td></tr>
                         </tbody>
                     </table>
                 </div>
 
                 <!-- 分页 -->
-                <div class="flex justify-between items-center mt-6">
-                    <div class="text-sm text-gray-500 dark:text-gray-400">
-                        显示 1-4 条，共 156 条
-                    </div>
-                    <div class="flex space-x-1">
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50" disabled>
-                            <i class="fa fa-chevron-left"></i>
-                        </button>
-                        <button class="px-3 py-1 border border-primary bg-primary text-white rounded-md">1</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">2</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">3</button>
-                        <button class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
-                            <i class="fa fa-chevron-right"></i>
-                        </button>
-                    </div>
+                <div class="flex items-center justify-between">
+                    <div class="text-sm text-white/60" id="logs-pagination-info">显示 0-0 条，共 0 条</div>
+                    <div class="flex space-x-2" id="logs-pagination-buttons"></div>
                 </div>
             </div>
         </section>
     </main>
 
     <!-- 页脚 -->
-    <footer class="bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 py-6">
-        <div class="container mx-auto px-4">
-            <div class="flex flex-col md:flex-row justify-between items-center">
-                <div class="mb-4 md:mb-0">
-                    <p class="text-sm text-gray-500 dark:text-gray-400">© 2026 量化数据采集系统. 保留所有权利.</p>
-                </div>
-                <div class="flex space-x-4">
-                    <a href="#" class="text-gray-500 dark:text-gray-400 hover:text-primary transition-all-300">
-                        <i class="fa fa-documentation"></i> 文档
+    <footer class="glass mt-12">
+        <div class="container mx-auto px-6 py-6">
+            <div class="flex flex-col md:flex-row items-center justify-between">
+                <p class="text-sm text-white/60">© 2026 量化数据采集系统. 保留所有权利.</p>
+                <div class="flex space-x-6 mt-4 md:mt-0">
+                    <a href="#" class="text-white/60 hover:text-white transition-colors text-sm">
+                        <i class="fa fa-book mr-1"></i> 文档
                     </a>
-                    <a href="#" class="text-gray-500 dark:text-gray-400 hover:text-primary transition-all-300">
-                        <i class="fa fa-question-circle"></i> 帮助
+                    <a href="#" class="text-white/60 hover:text-white transition-colors text-sm">
+                        <i class="fa fa-question-circle mr-1"></i> 帮助
                     </a>
-                    <a href="#" class="text-gray-500 dark:text-gray-400 hover:text-primary transition-all-300">
-                        <i class="fa fa-envelope"></i> 联系我们
+                    <a href="#" class="text-white/60 hover:text-white transition-colors text-sm">
+                        <i class="fa fa-envelope mr-1"></i> 联系我们
                     </a>
                 </div>
             </div>
@@ -580,96 +929,99 @@
 
     <!-- 脚本 -->
     <script>
-        // API基础URL
-        const API_BASE_URL = 'http://localhost:8001/api';
-
-        // 状态管理
+        const API_BASE_URL = '/api';
+        
         const state = {
-            scheduler: {
-                page: 1,
-                pageSize: 10,
-                filters: {
-                    task_name: '',
-                    status: ''
-                }
-            },
-            plans: {
-                page: 1,
-                pageSize: 10,
-                filters: {
-                    plan_name: '',
-                    source: '',
-                    status: ''
-                }
-            },
-            logs: {
-                page: 1,
-                pageSize: 10,
-                filters: {
-                    plan_id: null,
-                    status: '',
-                    start_date: '',
-                    end_date: '',
-                    log_type: 'timeline'
-                }
-            }
+            currentSection: 'dashboard',
+            scheduler: { page: 1, pageSize: 10, filters: {} },
+            plans: { page: 1, pageSize: 10, filters: {} },
+            logs: { page: 1, pageSize: 10, filters: { log_type: 'timeline' } },
+            charts: { planStatus: null, taskTrend: null }
         };
 
-        // 主题切换
-        document.getElementById('theme-toggle').addEventListener('click', function() {
-            document.documentElement.classList.toggle('dark');
-        });
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
 
-        // 平滑滚动
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                e.preventDefault();
-                document.querySelector(this.getAttribute('href')).scrollIntoView({
-                    behavior: 'smooth'
-                });
+        function formatTime(dateStr) {
+            if (!dateStr) return '--';
+            return new Date(dateStr).toLocaleString('zh-CN');
+        }
+
+        function updateLastUpdateTime(elementId) {
+            const el = document.getElementById(elementId);
+            if (el) {
+                el.textContent = '最后更新: ' + new Date().toLocaleTimeString('zh-CN');
+            }
+        }
+
+        function switchSection(section) {
+            state.currentSection = section;
+            
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.dataset.section === section) {
+                    item.classList.add('active');
+                }
             });
-        });
 
-        // 加载仪表盘数据
+            document.querySelectorAll('main > section').forEach(sec => {
+                sec.classList.add('hidden');
+            });
+            
+            const targetSection = document.getElementById(`section-${section}`);
+            if (targetSection) {
+                targetSection.classList.remove('hidden');
+            }
+
+            if (section === 'dashboard') loadDashboardData();
+            if (section === 'monitor') loadMonitorData();
+            if (section === 'scheduler') loadSchedulerTasks();
+            if (section === 'plans') loadPlans();
+            if (section === 'logs') loadLogs();
+        }
+
         async function loadDashboardData() {
             try {
                 const response = await fetch(`${API_BASE_URL}/dashboard`);
                 const data = await response.json();
-                
-                // 更新状态卡片
-                document.querySelector('.text-3xl.font-bold').textContent = data.plan_count;
-                document.querySelectorAll('.text-3xl.font-bold')[1].textContent = data.running_plan_count;
-                document.querySelectorAll('.text-3xl.font-bold')[2].textContent = data.pending_tasks;
-                document.querySelectorAll('.text-3xl.font-bold')[3].textContent = data.error_tasks;
-                
-                // 更新计划状态分布图表
-                updatePlanStatusChart(data.status_distribution);
-                
-                // 更新任务执行趋势图表
-                updateTaskTrendChart(data.trend_data);
+
+                document.getElementById('stat-plan-count').textContent = data.plan_count || 0;
+                document.getElementById('stat-running-count').textContent = data.running_plan_count || 0;
+                document.getElementById('stat-pending-count').textContent = data.pending_tasks || 0;
+                document.getElementById('stat-error-count').textContent = data.error_tasks || 0;
+
+                updatePlanStatusChart(data.status_distribution || {});
+                updateTaskTrendChart(data.trend_data || { dates: [], completed: [], error: [] });
+
+                updateLastUpdateTime('last-update-time');
             } catch (error) {
                 console.error('加载仪表盘数据失败:', error);
             }
         }
 
-        // 更新计划状态分布图表
         function updatePlanStatusChart(statusDistribution) {
             const ctx = document.getElementById('planStatusChart').getContext('2d');
             const labels = Object.keys(statusDistribution);
             const values = Object.values(statusDistribution);
-            
-            new Chart(ctx, {
+
+            if (state.charts.planStatus) {
+                state.charts.planStatus.destroy();
+            }
+
+            state.charts.planStatus = new Chart(ctx, {
                 type: 'doughnut',
                 data: {
-                    labels: labels,
+                    labels: labels.length > 0 ? labels : ['暂无数据'],
                     datasets: [{
-                        data: values,
-                        backgroundColor: [
-                            '#10b981',
-                            '#3b82f6',
-                            '#f59e0b',
-                            '#ef4444'
-                        ],
+                        data: values.length > 0 ? values : [1],
+                        backgroundColor: labels.length > 0 
+                            ? ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6']
+                            : ['rgba(255,255,255,0.2)'],
                         borderWidth: 0
                     }]
                 },
@@ -678,31 +1030,38 @@
                     maintainAspectRatio: false,
                     plugins: {
                         legend: {
-                            position: 'bottom'
+                            position: 'bottom',
+                            labels: {
+                                color: 'rgba(255,255,255,0.8)',
+                                padding: 20
+                            }
                         }
                     }
                 }
             });
         }
 
-        // 更新任务执行趋势图表
         function updateTaskTrendChart(trendData) {
             const ctx = document.getElementById('taskTrendChart').getContext('2d');
-            
-            new Chart(ctx, {
+
+            if (state.charts.taskTrend) {
+                state.charts.taskTrend.destroy();
+            }
+
+            state.charts.taskTrend = new Chart(ctx, {
                 type: 'line',
                 data: {
-                    labels: trendData.dates,
+                    labels: trendData.dates || [],
                     datasets: [{
                         label: '完成任务',
-                        data: trendData.completed,
+                        data: trendData.completed || [],
                         borderColor: '#3b82f6',
                         backgroundColor: 'rgba(59, 130, 246, 0.1)',
                         tension: 0.4,
                         fill: true
                     }, {
                         label: '错误任务',
-                        data: trendData.error,
+                        data: trendData.error || [],
                         borderColor: '#ef4444',
                         backgroundColor: 'rgba(239, 68, 68, 0.1)',
                         tension: 0.4,
@@ -714,389 +1073,803 @@
                     maintainAspectRatio: false,
                     plugins: {
                         legend: {
-                            position: 'bottom'
+                            position: 'bottom',
+                            labels: {
+                                color: 'rgba(255,255,255,0.8)',
+                                padding: 20
+                            }
                         }
                     },
                     scales: {
                         y: {
-                            beginAtZero: true
+                            beginAtZero: true,
+                            grid: {
+                                color: 'rgba(255,255,255,0.1)'
+                            },
+                            ticks: {
+                                color: 'rgba(255,255,255,0.6)'
+                            }
+                        },
+                        x: {
+                            grid: {
+                                color: 'rgba(255,255,255,0.1)'
+                            },
+                            ticks: {
+                                color: 'rgba(255,255,255,0.6)'
+                            }
                         }
                     }
                 }
             });
         }
 
-        // 加载调度器任务
+        async function loadMonitorData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/monitor`);
+                const data = await response.json();
+
+                const cpuPercent = data.system_info?.cpu_percent || 0;
+                document.getElementById('cpu-percent').textContent = cpuPercent + '%';
+                document.getElementById('cpu-bar').style.width = cpuPercent + '%';
+
+                const memory = data.system_info?.memory || {};
+                const memoryPercent = memory.percent || 0;
+                document.getElementById('memory-percent').textContent = memoryPercent + '%';
+                document.getElementById('memory-detail').textContent = `${formatBytes(memory.used || 0)} / ${formatBytes(memory.total || 0)}`;
+                document.getElementById('memory-bar').style.width = memoryPercent + '%';
+
+                const disk = data.system_info?.disk || {};
+                const diskPercent = disk.percent || 0;
+                document.getElementById('disk-percent').textContent = diskPercent + '%';
+                document.getElementById('disk-detail').textContent = `${formatBytes(disk.used || 0)} / ${formatBytes(disk.total || 0)}`;
+                document.getElementById('disk-bar').style.width = diskPercent + '%';
+
+                const connPool = data.connection_pool || {};
+                document.getElementById('conn-active').textContent = connPool.active_connections || 0;
+                document.getElementById('conn-idle').textContent = connPool.idle_connections || 0;
+                document.getElementById('conn-min').textContent = connPool.min_connections || 0;
+                document.getElementById('conn-max').textContent = connPool.max_connections || 0;
+
+                const threadPool = data.thread_pool || {};
+                document.getElementById('thread-active').textContent = threadPool.active_workers || 0;
+                document.getElementById('thread-idle').textContent = threadPool.idle_workers || 0;
+                document.getElementById('thread-max').textContent = threadPool.max_workers || 0;
+                document.getElementById('thread-pending').textContent = threadPool.pending_tasks || 0;
+
+                const summary = data.summary?.overall_metrics || {};
+                document.getElementById('stat-total').textContent = summary.total_tasks || 0;
+                document.getElementById('stat-success').textContent = summary.successful_tasks || 0;
+                document.getElementById('stat-failed').textContent = summary.failed_tasks || 0;
+                document.getElementById('stat-success-rate').textContent = summary.success_rate || '0%';
+
+                updateRunningTasksTable(data.running_tasks || []);
+                updateTaskHistoryTable(data.task_history || []);
+
+                updateLastUpdateTime('monitor-update-time');
+            } catch (error) {
+                console.error('加载监控数据失败:', error);
+            }
+        }
+
+        function updateRunningTasksTable(tasks) {
+            const tbody = document.getElementById('running-tasks-body');
+            if (tasks.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center text-white/50">暂无运行中任务</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = tasks.map(task => `
+                <tr>
+                    <td class="text-sm">${task.task_id || '--'}</td>
+                    <td class="text-sm font-medium">${task.task_name || '--'}</td>
+                    <td class="text-sm">${formatTime(task.start_time)}</td>
+                    <td><span class="status-badge status-running">运行中</span></td>
+                </tr>
+            `).join('');
+        }
+
+        function updateTaskHistoryTable(tasks) {
+            const tbody = document.getElementById('task-history-body');
+            if (tasks.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-white/50">暂无任务历史</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = tasks.map(task => {
+                const statusClass = task.success ? 'status-finished' : 'status-error';
+                const statusText = task.success ? '成功' : '失败';
+                return `
+                    <tr>
+                        <td class="text-sm">${task.task_id || '--'}</td>
+                        <td class="text-sm font-medium">${task.task_name || '--'}</td>
+                        <td class="text-sm">${formatTime(task.start_time)}</td>
+                        <td class="text-sm">${task.duration || '--'}</td>
+                        <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
         async function loadSchedulerTasks() {
             try {
-                const { page, pageSize, filters } = state.scheduler;
-                let url = `${API_BASE_URL}/scheduler?page=${page}&page_size=${pageSize}`;
-                
-                if (filters.task_name) {
-                    url += `&task_name=${encodeURIComponent(filters.task_name)}`;
-                }
-                if (filters.status) {
-                    url += `&status=${encodeURIComponent(filters.status)}`;
-                }
-                
-                const response = await fetch(url);
-                const result = await response.json();
-                const tasks = result.data;
-                const total = result.total;
-                
-                const tbody = document.querySelector('#scheduler table tbody');
-                tbody.innerHTML = '';
-                
-                tasks.forEach(task => {
-                    const tr = document.createElement('tr');
-                    tr.className = 'hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300';
-                    tr.innerHTML = `
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${task.id}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">${task.name}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${task.cron}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${task.next_run_time}</td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${task.status === 'running' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : task.status === 'paused' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'}">${task.status === 'running' ? '运行中' : task.status === 'paused' ? '已暂停' : '错误'}</span>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">
-                            <button class="text-primary hover:text-blue-700 mr-3"><i class="fa fa-${task.status === 'running' ? 'pause' : 'play'}"></i></button>
-                            <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
-                        </td>
-                    `;
-                    tbody.appendChild(tr);
+                state.scheduler.filters.task_name = document.getElementById('scheduler-task-name')?.value || '';
+                state.scheduler.filters.status = document.getElementById('scheduler-status')?.value || '';
+
+                const params = new URLSearchParams({
+                    page: state.scheduler.page,
+                    page_size: state.scheduler.pageSize,
+                    ...state.scheduler.filters
                 });
-                
-                // 更新分页信息
-                updatePaginationInfo('#scheduler', page, pageSize, total);
-                
-                // 更新分页按钮状态
-                updatePaginationButtons('#scheduler', page, pageSize, total);
+
+                const response = await fetch(`${API_BASE_URL}/scheduler?${params}`);
+                const result = await response.json();
+
+                const tbody = document.getElementById('scheduler-body');
+                if (result.data?.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-white/50">暂无数据</td></tr>';
+                } else {
+                    tbody.innerHTML = (result.data || []).map(task => {
+                        const statusClass = task.status === 'running' ? 'status-running' : 'status-pending';
+                        const statusText = task.status === 'running' ? '运行中' : task.status === 'paused' ? '已暂停' : '未知';
+                        const actionIcon = task.status === 'running' ? 'pause' : 'play';
+                        return `
+                            <tr>
+                                <td class="text-sm">${task.id}</td>
+                                <td class="text-sm font-medium">${task.name}</td>
+                                <td class="text-sm font-mono">${task.cron}</td>
+                                <td class="text-sm">${task.next_run_time}</td>
+                                <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                                <td>
+                                    <button onclick="toggleSchedulerTask('${task.id}')" class="text-blue-300 hover:text-blue-200 mr-3">
+                                        <i class="fa fa-${actionIcon}"></i>
+                                    </button>
+                                    <button onclick="deleteSchedulerTask('${task.id}')" class="text-red-300 hover:text-red-200">
+                                        <i class="fa fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+
+                updatePagination('scheduler', result.total || 0);
             } catch (error) {
                 console.error('加载调度器任务失败:', error);
             }
         }
 
-        // 加载采集计划
         async function loadPlans() {
             try {
-                const { page, pageSize, filters } = state.plans;
-                let url = `${API_BASE_URL}/plans?page=${page}&page_size=${pageSize}`;
-                
-                if (filters.plan_name) {
-                    url += `&plan_name=${encodeURIComponent(filters.plan_name)}`;
-                }
-                if (filters.source) {
-                    url += `&source=${encodeURIComponent(filters.source)}`;
-                }
-                if (filters.status) {
-                    url += `&status=${encodeURIComponent(filters.status)}`;
-                }
-                
-                const response = await fetch(url);
-                const result = await response.json();
-                const plans = result.data;
-                const total = result.total;
-                
-                const tbody = document.querySelector('#plan table tbody');
-                tbody.innerHTML = '';
-                
-                plans.forEach(plan => {
-                    const tr = document.createElement('tr');
-                    tr.className = 'hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300';
-                    tr.innerHTML = `
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.id}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">${plan.name}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.source}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.business_type}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.matching_strategy}</td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${plan.status === 'running' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : plan.status === 'finished' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'}">${plan.status === 'running' ? '运行中' : plan.status === 'finished' ? '已完成' : '初始化'}</span>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${plan.created_at ? new Date(plan.created_at).toLocaleString() : '-'}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">
-                            <a href="#logs" class="text-primary hover:text-blue-700 mr-3" onclick="loadLogs(${plan.id})"><i class="fa fa-eye"></i> 查看日志</a>
-                            <button class="text-danger hover:text-red-700"><i class="fa fa-trash"></i></button>
-                        </td>
-                    `;
-                    tbody.appendChild(tr);
+                state.plans.filters.plan_id = document.getElementById('plan-id')?.value || '';
+                state.plans.filters.plan_name = document.getElementById('plan-name')?.value || '';
+                state.plans.filters.business_type = document.getElementById('plan-business-type')?.value || '';
+                state.plans.filters.matching_strategy = document.getElementById('plan-matching-strategy')?.value || '';
+                state.plans.filters.timeline_cut_strategy = document.getElementById('plan-timeline-cut')?.value || '';
+                state.plans.filters.source = document.getElementById('plan-source')?.value || '';
+                state.plans.filters.status = document.getElementById('plan-status')?.value || '';
+
+                const params = new URLSearchParams({
+                    page: state.plans.page,
+                    page_size: state.plans.pageSize,
+                    ...state.plans.filters
                 });
-                
-                // 更新分页信息
-                updatePaginationInfo('#plan', page, pageSize, total);
-                
-                // 更新分页按钮状态
-                updatePaginationButtons('#plan', page, pageSize, total);
+
+                const response = await fetch(`${API_BASE_URL}/plans?${params}`);
+                const result = await response.json();
+
+                const tbody = document.getElementById('plans-body');
+                if (result.data?.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-white/50">暂无数据</td></tr>';
+                } else {
+                    tbody.innerHTML = (result.data || []).map(plan => {
+                        const statusMap = {
+                            'running': { class: 'status-running', text: '运行中' },
+                            'finished': { class: 'status-finished', text: '已完成' },
+                            'initializing': { class: 'status-pending', text: '初始化' },
+                            'error': { class: 'status-error', text: '错误' }
+                        };
+                        const status = statusMap[plan.status] || { class: 'status-pending', text: plan.status };
+                        return `
+                            <tr>
+                                <td class="text-sm">${plan.id}</td>
+                                <td class="text-sm font-medium">${plan.name}</td>
+                                <td class="text-sm">${plan.source}</td>
+                                <td class="text-sm">${plan.business_type || '--'}</td>
+                                <td class="text-sm">${plan.matching_strategy || '--'}</td>
+                                <td><span class="status-badge ${status.class}">${status.text}</span></td>
+                                <td class="text-sm">${formatTime(plan.created_at)}</td>
+                                <td>
+                                    <button onclick="viewPlanLogs(${plan.id}, '${plan.matching_strategy}', '${plan.timeline_cut_strategy}')" class="text-blue-300 hover:text-blue-200 mr-2">
+                                        <i class="fa fa-eye"></i> 日志
+                                    </button>
+                                    <button onclick="showPlanDetail(${plan.id})" class="text-green-300 hover:text-green-200">
+                                        <i class="fa fa-info-circle"></i> 详情
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+
+                updatePagination('plans', result.total || 0);
             } catch (error) {
                 console.error('加载采集计划失败:', error);
             }
         }
 
-        // 加载日志
-        async function loadLogs(planId = null) {
+        async function loadLogs() {
             try {
-                const { page, pageSize, filters } = state.logs;
-                let url = `${API_BASE_URL}/logs?page=${page}&page_size=${pageSize}&log_type=${filters.log_type}`;
-                
-                if (planId) {
-                    url += `&plan_id=${planId}`;
-                    state.logs.filters.plan_id = planId;
-                } else if (filters.plan_id) {
-                    url += `&plan_id=${filters.plan_id}`;
-                }
-                
-                if (filters.status) {
-                    url += `&status=${encodeURIComponent(filters.status)}`;
-                }
-                if (filters.start_date && filters.end_date) {
-                    url += `&start_date=${encodeURIComponent(filters.start_date)}&end_date=${encodeURIComponent(filters.end_date)}`;
-                }
-                
-                const response = await fetch(url);
-                const result = await response.json();
-                const logs = result.data;
-                const total = result.total;
-                
-                const tbody = document.querySelector('#logs table tbody');
-                tbody.innerHTML = '';
-                
-                logs.forEach(log => {
-                    const tr = document.createElement('tr');
-                    tr.className = 'hover:bg-gray-50 dark:hover:bg-gray-700 transition-all-300';
-                    tr.innerHTML = `
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.id}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.plan_id}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.period || '-'}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.timeline_date || (log.timeline_start ? new Date(log.timeline_start).toLocaleDateString() : '-')}</td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${log.status === 'done' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : log.status === 'processing' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : log.status === 'error' ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'}">${log.status === 'done' ? '已完成' : log.status === 'processing' ? '处理中' : log.status === 'error' ? '错误' : '待处理'}</span>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.record_read}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">${log.record_write}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">
-                            <button class="text-primary hover:text-blue-700"><i class="fa fa-info-circle"></i> 详情</button>
-                        </td>
-                    `;
-                    tbody.appendChild(tr);
+                state.logs.filters.plan_id = document.getElementById('log-plan-id')?.value || '';
+                state.logs.filters.code = document.getElementById('log-code')?.value || '';
+                state.logs.filters.period = document.getElementById('log-period')?.value || '';
+                state.logs.filters.status = document.getElementById('log-status')?.value || '';
+                state.logs.filters.start_date = document.getElementById('log-start-date')?.value || '';
+                state.logs.filters.end_date = document.getElementById('log-end-date')?.value || '';
+
+                const params = new URLSearchParams({
+                    page: state.logs.page,
+                    page_size: state.logs.pageSize,
+                    log_type: state.logs.filters.log_type,
+                    ...state.logs.filters
                 });
-                
-                // 更新分页信息
-                updatePaginationInfo('#logs', page, pageSize, total);
-                
-                // 更新分页按钮状态
-                updatePaginationButtons('#logs', page, pageSize, total);
+
+                const response = await fetch(`${API_BASE_URL}/logs?${params}`);
+                const result = await response.json();
+
+                const logType = state.logs.filters.log_type;
+                const thead = document.getElementById('logs-table-head');
+                const tbody = document.getElementById('logs-body');
+
+                let headers = [];
+                if (logType === 'timeline') {
+                    headers = [
+                        '日志ID', '计划ID', '周期', '时间线日期', '状态', '读取', '写入', '失败', '重试', '操作'
+                    ];
+                } else {
+                    headers = [
+                        '日志ID', '计划ID', '周期', '代码', '时间线开始', '时间线结束', '状态', '读取', '写入', '失败', '重试', '操作'
+                    ];
+                }
+
+                thead.innerHTML = `
+                    <tr>
+                        ${headers.map(h => `<th>${h}</th>`).join('')}
+                    </tr>
+                `;
+
+                if (result.data?.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="${headers.length}" class="text-center text-white/50">暂无数据</td></tr>`;
+                } else {
+                    tbody.innerHTML = (result.data || []).map(log => {
+                        const statusMap = {
+                            'done': { class: 'status-finished', text: '已完成' },
+                            'processing': { class: 'status-running', text: '处理中' },
+                            'pending': { class: 'status-pending', text: '待处理' },
+                            'error': { class: 'status-error', text: '错误' }
+                        };
+                        const status = statusMap[log.status] || { class: 'status-pending', text: log.status };
+                        
+                        let cells = [];
+                        cells.push(`<td class="text-sm">${log.id}</td>`);
+                        cells.push(`<td class="text-sm">${log.plan_id}</td>`);
+                        
+                        if (logType === 'timeline') {
+                            cells.push(`<td class="text-sm font-mono">${log.period || '--'}</td>`);
+                            cells.push(`<td class="text-sm">${log.timeline_date || '--'}</td>`);
+                        } else {
+                            cells.push(`<td class="text-sm font-mono">${log.period || log.freq || '--'}</td>`);
+                            cells.push(`<td class="text-sm font-mono">${log.code || '--'}</td>`);
+                            cells.push(`<td class="text-sm">${log.timeline_start || '--'}</td>`);
+                            cells.push(`<td class="text-sm">${log.timeline_end || '--'}</td>`);
+                        }
+                        
+                        cells.push(`<td><span class="status-badge ${status.class}">${status.text}</span></td>`);
+                        cells.push(`<td class="text-sm">${log.record_read || 0}</td>`);
+                        cells.push(`<td class="text-sm">${log.record_write || 0}</td>`);
+                        cells.push(`<td class="text-sm">${log.record_fail || 0}</td>`);
+                        cells.push(`<td class="text-sm">${log.try_count || 0}</td>`);
+                        cells.push(`
+                            <td>
+                                <button onclick='showLogDetail(${JSON.stringify(log)})' class="text-blue-300 hover:text-blue-200">
+                                    <i class="fa fa-info-circle"></i> 详情
+                                </button>
+                            </td>
+                        `);
+                        
+                        return `<tr>${cells.join('')}</tr>`;
+                    }).join('');
+                }
+
+                updatePagination('logs', result.total || 0);
             } catch (error) {
                 console.error('加载日志失败:', error);
             }
         }
 
-        // 页面加载完成后加载数据
+        function switchLogType(type) {
+            state.logs.filters.log_type = type;
+            state.logs.page = 1;
+
+            const logsSection = document.getElementById('section-logs');
+            const tabButtons = logsSection.querySelectorAll('.tab-button');
+            tabButtons.forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.dataset.logType === type) {
+                    btn.classList.add('active');
+                }
+            });
+
+            const codeFilter = document.getElementById('log-code-filter');
+            const periodFilter = document.getElementById('log-period-filter');
+            const periodSelect = document.getElementById('log-period');
+            
+            if (type === 'timeline') {
+                codeFilter.style.display = 'none';
+                periodFilter.style.display = 'block';
+                periodSelect.innerHTML = `
+                    <option value="">全部</option>
+                    <option value="day">天</option>
+                    <option value="week">周</option>
+                    <option value="month">月</option>
+                    <option value="quarter">季</option>
+                    <option value="year">年</option>
+                `;
+            } else if (type === 'code_min') {
+                codeFilter.style.display = 'block';
+                periodFilter.style.display = 'block';
+                periodSelect.innerHTML = `
+                    <option value="">全部</option>
+                    <option value="1m">1分钟</option>
+                    <option value="5m">5分钟</option>
+                    <option value="15m">15分钟</option>
+                    <option value="30m">30分钟</option>
+                    <option value="60m">60分钟</option>
+                    <option value="120m">120分钟</option>
+                `;
+            } else {
+                codeFilter.style.display = 'block';
+                periodFilter.style.display = 'block';
+                periodSelect.innerHTML = `
+                    <option value="">全部</option>
+                    <option value="day">天</option>
+                    <option value="week">周</option>
+                    <option value="month">月</option>
+                    <option value="quarter">季</option>
+                    <option value="year">年</option>
+                `;
+            }
+
+            switchSection('logs');
+            loadLogs();
+        }
+
+        function updatePagination(type, total) {
+            const stateObj = state[type];
+            const totalPages = Math.ceil(total / stateObj.pageSize);
+            const start = (stateObj.page - 1) * stateObj.pageSize + 1;
+            const end = Math.min(stateObj.page * stateObj.pageSize, total);
+
+            document.getElementById(`${type}-pagination-info`).textContent = 
+                total > 0 ? `显示 ${start}-${end} 条，共 ${total} 条` : '暂无数据';
+
+            const buttonsContainer = document.getElementById(`${type}-pagination-buttons`);
+            let buttons = '';
+
+            buttons += `<button class="page-button glass-button px-3 py-1 rounded" onclick="changePage('${type}', ${stateObj.page - 1})" ${stateObj.page <= 1 ? 'disabled' : ''}><i class="fa fa-chevron-left"></i></button>`;
+
+            for (let i = 1; i <= totalPages && i <= 5; i++) {
+                const isActive = i === stateObj.page;
+                buttons += `<button class="page-button ${isActive ? 'active' : ''} glass-button px-3 py-1 rounded" onclick="changePage('${type}', ${i})">${i}</button>`;
+            }
+
+            buttons += `<button class="page-button glass-button px-3 py-1 rounded" onclick="changePage('${type}', ${stateObj.page + 1})" ${stateObj.page >= totalPages ? 'disabled' : ''}><i class="fa fa-chevron-right"></i></button>`;
+
+            buttonsContainer.innerHTML = buttons;
+        }
+
+        function changePage(type, page) {
+            if (page < 1) return;
+            state[type].page = page;
+            if (type === 'scheduler') loadSchedulerTasks();
+            if (type === 'plans') loadPlans();
+            if (type === 'logs') loadLogs();
+        }
+
+        function toggleSchedulerTask(id) {
+            alert(`切换调度任务状态: ${id}`);
+        }
+
+        function deleteSchedulerTask(id) {
+            if (confirm(`确定要删除调度任务 ${id} 吗？`)) {
+                alert(`已删除调度任务: ${id}`);
+            }
+        }
+
+        function deletePlan(id) {
+            if (confirm(`确定要删除计划 ${id} 吗？`)) {
+                alert(`已删除计划: ${id}`);
+            }
+        }
+
+        function viewPlanLogs(planId, matchingStrategy, timelineCutStrategy) {
+            document.getElementById('log-plan-id').value = planId;
+            
+            let logType = 'timeline';
+            if (matchingStrategy === 'code') {
+                if (timelineCutStrategy && timelineCutStrategy.endsWith('m')) {
+                    logType = 'code_min';
+                } else {
+                    logType = 'code_period';
+                }
+            }
+            
+            switchLogType(logType);
+        }
+
+        function viewLogDetail(log) {
+            alert(`日志详情:\n${JSON.stringify(log, null, 2)}`);
+        }
+
+        function showAddSchedulerModal() {
+            alert('添加调度任务功能');
+        }
+
+        function showAddPlanModal() {
+            alert('创建采集计划功能');
+        }
+
+        function exportLogs() {
+            alert('导出日志功能');
+        }
+
+        function refreshAllData() {
+            if (state.currentSection === 'dashboard') loadDashboardData();
+            if (state.currentSection === 'monitor') loadMonitorData();
+            if (state.currentSection === 'scheduler') loadSchedulerTasks();
+            if (state.currentSection === 'plans') loadPlans();
+            if (state.currentSection === 'logs') loadLogs();
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             loadDashboardData();
-            loadSchedulerTasks();
-            loadPlans();
-            loadLogs();
             
-            // 绑定调度器查询按钮事件
-            const schedulerSearchBtn = document.querySelector('#scheduler button:has(.fa-search)');
-            if (schedulerSearchBtn) {
-                schedulerSearchBtn.addEventListener('click', function() {
-                    state.scheduler.page = 1;
-                    state.scheduler.filters.task_name = document.querySelector('#scheduler input[type="text"]').value;
-                    state.scheduler.filters.status = document.querySelector('#scheduler select').value;
-                    loadSchedulerTasks();
-                });
-            }
-            
-            // 绑定计划查询按钮事件
-            const planSearchBtn = document.querySelector('#plan button:has(.fa-search)');
-            if (planSearchBtn) {
-                planSearchBtn.addEventListener('click', function() {
-                    state.plans.page = 1;
-                    state.plans.filters.plan_name = document.querySelectorAll('#plan input[type="text"]')[0].value;
-                    state.plans.filters.source = document.querySelectorAll('#plan select')[0].value;
-                    state.plans.filters.status = document.querySelectorAll('#plan select')[1].value;
-                    loadPlans();
-                });
-            }
-            
-            // 绑定日志查询按钮事件
-            const logSearchBtn = document.querySelector('#logs button:has(.fa-search)');
-            if (logSearchBtn) {
-                logSearchBtn.addEventListener('click', function() {
-                    state.logs.page = 1;
-                    state.logs.filters.plan_id = document.querySelector('#logs input[type="text"]').value || null;
-                    state.logs.filters.status = document.querySelector('#logs select').value;
-                    const dateRange = document.querySelectorAll('#logs input[type="text"]')[1].value;
-                    if (dateRange) {
-                        const [start, end] = dateRange.split(' 至 ');
-                        state.logs.filters.start_date = start;
-                        state.logs.filters.end_date = end;
-                    } else {
-                        state.logs.filters.start_date = '';
-                        state.logs.filters.end_date = '';
-                    }
-                    loadLogs();
-                });
-            }
-            
-            // 绑定分页按钮事件
-            bindPaginationEvents();
+            setInterval(() => {
+                if (state.currentSection === 'dashboard') loadDashboardData();
+                if (state.currentSection === 'monitor') loadMonitorData();
+            }, 30000);
         });
+    </script>
+    <!-- 计划详情面板 -->
+    <div id="plan-detail-overlay" class="detail-panel-overlay" onclick="if(event.target === this) closePlanDetail()">
+        <div class="detail-panel" onclick="event.stopPropagation()">
+            <div class="detail-panel-header">
+                <div class="detail-panel-title">计划详情</div>
+                <button class="detail-panel-close" onclick="closePlanDetail()">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <div class="detail-panel-content" id="plan-detail-content">
+                <div class="text-center text-white/50">加载中...</div>
+            </div>
+        </div>
+    </div>
 
-        // 更新分页信息
-        function updatePaginationInfo(sectionSelector, page, pageSize, total) {
-            const section = document.querySelector(sectionSelector);
-            if (!section) return;
-            
-            const paginationInfo = section.querySelector('.text-sm.text-gray-500');
-            if (paginationInfo) {
-                const start = (page - 1) * pageSize + 1;
-                const end = Math.min(page * pageSize, total);
-                paginationInfo.textContent = `显示 ${start}-${end} 条，共 ${total} 条`;
-            }
-        }
+    <!-- 日志详情面板 -->
+    <div id="log-detail-overlay" class="detail-panel-overlay" onclick="if(event.target === this) closeLogDetail()">
+        <div class="detail-panel" onclick="event.stopPropagation()">
+            <div class="detail-panel-header">
+                <div class="detail-panel-title">日志详情</div>
+                <button class="detail-panel-close" onclick="closeLogDetail()">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <div class="detail-panel-content" id="log-detail-content">
+                <div class="text-center text-white/50">加载中...</div>
+            </div>
+        </div>
+    </div>
 
-        // 更新分页按钮状态
-        function updatePaginationButtons(sectionSelector, page, pageSize, total) {
-            const section = document.querySelector(sectionSelector);
-            if (!section) return;
-            
-            const pagination = section.querySelector('.flex.space-x-1');
-            if (!pagination) return;
-            
-            const buttons = pagination.querySelectorAll('button');
-            if (buttons.length < 5) return; // 确保有足够的按钮
-            
-            // 上一页按钮
-            const prevButton = buttons[0];
-            if (page === 1) {
-                prevButton.disabled = true;
-                prevButton.classList.add('opacity-50', 'cursor-not-allowed');
-            } else {
-                prevButton.disabled = false;
-                prevButton.classList.remove('opacity-50', 'cursor-not-allowed');
-            }
-            
-            // 下一页按钮
-            const nextButton = buttons[buttons.length - 1];
-            const totalPages = Math.ceil(total / pageSize);
-            if (page >= totalPages) {
-                nextButton.disabled = true;
-                nextButton.classList.add('opacity-50', 'cursor-not-allowed');
-            } else {
-                nextButton.disabled = false;
-                nextButton.classList.remove('opacity-50', 'cursor-not-allowed');
-            }
-        }
+    <!-- 配置详情面板 -->
+    <div id="config-detail-overlay" class="detail-panel-overlay" onclick="if(event.target === this) closeConfigDetail()">
+        <div class="detail-panel" style="width: 600px;" onclick="event.stopPropagation()">
+            <div class="detail-panel-header">
+                <div class="detail-panel-title">计划配置</div>
+                <button class="detail-panel-close" onclick="closeConfigDetail()">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <div class="detail-panel-content" id="config-detail-content" style="max-height: calc(100vh - 100px); overflow-y: auto;">
+                <div class="text-center text-white/50">加载中...</div>
+            </div>
+        </div>
+    </div>
 
-        // 绑定分页按钮事件
-        function bindPaginationEvents() {
-            // 调度器分页
-            const schedulerPagination = document.querySelector('#scheduler .flex.space-x-1');
-            if (schedulerPagination) {
-                schedulerPagination.querySelectorAll('button').forEach(button => {
-                    button.addEventListener('click', function() {
-                        const text = this.textContent.trim();
-                        if (text === '«') {
-                            if (state.scheduler.page > 1) {
-                                state.scheduler.page--;
-                                loadSchedulerTasks();
-                            }
-                        } else if (text === '»') {
-                            state.scheduler.page++;
-                            loadSchedulerTasks();
-                        } else {
-                            const pageNum = parseInt(text);
-                            if (!isNaN(pageNum)) {
-                                state.scheduler.page = pageNum;
-                                loadSchedulerTasks();
-                            }
-                        }
-                    });
-                });
-            }
+    <script>
+        async function showPlanDetail(planId) {
+            const overlay = document.getElementById('plan-detail-overlay');
+            const content = document.getElementById('plan-detail-content');
             
-            // 计划分页
-            const planPagination = document.querySelector('#plan .flex.space-x-1');
-            if (planPagination) {
-                planPagination.querySelectorAll('button').forEach(button => {
-                    button.addEventListener('click', function() {
-                        const text = this.textContent.trim();
-                        if (text === '«') {
-                            if (state.plans.page > 1) {
-                                state.plans.page--;
-                                loadPlans();
-                            }
-                        } else if (text === '»') {
-                            state.plans.page++;
-                            loadPlans();
-                        } else {
-                            const pageNum = parseInt(text);
-                            if (!isNaN(pageNum)) {
-                                state.plans.page = pageNum;
-                                loadPlans();
-                            }
-                        }
-                    });
-                });
-            }
+            overlay.classList.add('active');
+            content.innerHTML = '<div class="text-center text-white/50">加载中...</div>';
             
-            // 日志分页
-            const logPagination = document.querySelector('#logs .flex.space-x-1');
-            if (logPagination) {
-                logPagination.querySelectorAll('button').forEach(button => {
-                    button.addEventListener('click', function() {
-                        const text = this.textContent.trim();
-                        if (text === '«') {
-                            if (state.logs.page > 1) {
-                                state.logs.page--;
-                                loadLogs();
-                            }
-                        } else if (text === '»') {
-                            state.logs.page++;
-                            loadLogs();
-                        } else {
-                            const pageNum = parseInt(text);
-                            if (!isNaN(pageNum)) {
-                                state.logs.page = pageNum;
-                                loadLogs();
-                            }
-                        }
-                    });
-                });
-            }
-        }
-
-        // 刷新按钮事件
-        document.querySelector('button:has(.fa-refresh)').addEventListener('click', function() {
-            loadDashboardData();
-        });
-
-        // 日志类型切换
-        document.querySelectorAll('#logs .flex.border button').forEach(button => {
-            button.addEventListener('click', function() {
-                // 移除所有按钮的选中状态
-                document.querySelectorAll('#logs .flex.border button').forEach(btn => {
-                    btn.classList.remove('bg-primary', 'text-white');
-                    btn.classList.add('bg-white', 'dark:bg-gray-800', 'hover:bg-gray-50', 'dark:hover:bg-gray-700');
-                });
+            try {
+                const response = await fetch(`${API_BASE_URL}/plans?plan_id=${planId}&page_size=100`);
+                const result = await response.json();
                 
-                // 添加当前按钮的选中状态
-                this.classList.remove('bg-white', 'dark:bg-gray-800', 'hover:bg-gray-50', 'dark:hover:bg-gray-700');
-                this.classList.add('bg-primary', 'text-white');
+                if (result.data && result.data.length > 0) {
+                    const plan = result.data.find(p => p.id === planId) || result.data[0];
+                    content.innerHTML = `
+                        <div class="flex justify-between items-center mb-4">
+                            <div class="detail-section-title" style="margin-bottom:0;padding-bottom:0;border-bottom:none;">计划详情</div>
+                            <button onclick="showPlanConfig(${plan.id})" class="glass-button px-3 py-1 rounded text-sm">
+                                <i class="fa fa-cog mr-1"></i> 查看配置
+                            </button>
+                        </div>
+                        <div class="detail-section-title">基本信息</div>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <div class="detail-label">计划ID</div>
+                                <div class="detail-value">${plan.id}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-label">状态</div>
+                                <div class="detail-value">${plan.status}</div>
+                            </div>
+                        </div>
+                        <div class="detail-item detail-full">
+                            <div class="detail-label">计划名称</div>
+                            <div class="detail-value">${plan.name}</div>
+                        </div>
+                        
+                        <div class="detail-section-title">配置信息</div>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <div class="detail-label">数据源</div>
+                                <div class="detail-value">${plan.source}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-label">业务类型</div>
+                                <div class="detail-value">${plan.business_type || '--'}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-label">匹配策略</div>
+                                <div class="detail-value">${plan.matching_strategy || '--'}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-label">切片策略</div>
+                                <div class="detail-value">${plan.timeline_cut_strategy || '--'}</div>
+                            </div>
+                        </div>
+                        
+                        <div class="detail-section-title">模式配置</div>
+                        <div class="detail-item">
+                            <div class="detail-label">代码模式</div>
+                            <div class="detail-value">${plan.code_pattern || '--'}</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-label">交易日期模式</div>
+                            <div class="detail-value">${plan.trade_date_pattern || '--'}</div>
+                        </div>
+                        
+                        <div class="detail-section-title">时间信息</div>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <div class="detail-label">创建时间</div>
+                                <div class="detail-value">${formatTime(plan.created_at)}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-label">开始时间</div>
+                                <div class="detail-value">${formatTime(plan.started_at)}</div>
+                            </div>
+                            <div class="detail-item detail-full">
+                                <div class="detail-label">结束时间</div>
+                                <div class="detail-value">${formatTime(plan.finished_at)}</div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    content.innerHTML = '<div class="text-center text-white/50">未找到计划信息</div>';
+                }
+            } catch (error) {
+                console.error('加载计划详情失败:', error);
+                content.innerHTML = '<div class="text-center text-red-300">加载失败</div>';
+            }
+        }
+
+        function closePlanDetail() {
+            document.getElementById('plan-detail-overlay').classList.remove('active');
+        }
+
+        function showLogDetail(log) {
+            const overlay = document.getElementById('log-detail-overlay');
+            const content = document.getElementById('log-detail-content');
+            
+            overlay.classList.add('active');
+            
+            let html = `
+                <div class="detail-section-title">基本信息</div>
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <div class="detail-label">日志ID</div>
+                        <div class="detail-value">${log.id}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">计划ID</div>
+                        <div class="detail-value">${log.plan_id}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">状态</div>
+                        <div class="detail-value">${log.status}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">重试次数</div>
+                        <div class="detail-value">${log.try_count || 0}</div>
+                    </div>
+                </div>
+            `;
+            
+            if (log.period || log.freq || log.code || log.timeline_date || log.timeline_start || log.timeline_end) {
+                html += `<div class="detail-section-title">范围信息</div>`;
+                html += `<div class="detail-grid">`;
                 
-                // 加载对应类型的日志
-                let logType = 'timeline';
-                if (this.textContent.includes('编码周期')) {
-                    logType = 'code_period';
-                } else if (this.textContent.includes('编码分钟')) {
-                    logType = 'code_min';
+                if (log.period) {
+                    html += `
+                        <div class="detail-item">
+                            <div class="detail-label">周期</div>
+                            <div class="detail-value">${log.period}</div>
+                        </div>
+                    `;
                 }
                 
-                state.logs.filters.log_type = logType;
-                loadLogs();
-            });
+                if (log.freq) {
+                    html += `
+                        <div class="detail-item">
+                            <div class="detail-label">频率</div>
+                            <div class="detail-value">${log.freq}</div>
+                        </div>
+                    `;
+                }
+                
+                if (log.code) {
+                    html += `
+                        <div class="detail-item">
+                            <div class="detail-label">代码</div>
+                            <div class="detail-value">${log.code}</div>
+                        </div>
+                    `;
+                }
+                
+                if (log.timeline_date) {
+                    html += `
+                        <div class="detail-item detail-full">
+                            <div class="detail-label">时间线日期</div>
+                            <div class="detail-value">${log.timeline_date}</div>
+                        </div>
+                    `;
+                }
+                
+                if (log.timeline_start) {
+                    html += `
+                        <div class="detail-item">
+                            <div class="detail-label">开始时间</div>
+                            <div class="detail-value">${log.timeline_start}</div>
+                        </div>
+                    `;
+                }
+                
+                if (log.timeline_end) {
+                    html += `
+                        <div class="detail-item">
+                            <div class="detail-label">结束时间</div>
+                            <div class="detail-value">${log.timeline_end}</div>
+                        </div>
+                    `;
+                }
+                
+                html += `</div>`;
+            }
+            
+            html += `
+                <div class="detail-section-title">数据统计</div>
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <div class="detail-label">读取记录</div>
+                        <div class="detail-value">${log.record_read || 0}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">写入记录</div>
+                        <div class="detail-value">${log.record_write || 0}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">失败记录</div>
+                        <div class="detail-value">${log.record_fail || 0}</div>
+                    </div>
+                </div>
+                
+                <div class="detail-section-title">执行信息</div>
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <div class="detail-label">开始执行</div>
+                        <div class="detail-value">${formatTime(log.started_at)}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">结束执行</div>
+                        <div class="detail-value">${formatTime(log.finished_at)}</div>
+                    </div>
+                </div>
+                <div class="detail-item detail-full">
+                    <div class="detail-label">CSV文件路径</div>
+                    <div class="detail-value">${log.csv_file_path || '--'}</div>
+                </div>
+            `;
+            
+            if (log.error_msg) {
+                html += `
+                    <div class="detail-section-title">错误信息</div>
+                    <div class="detail-item detail-full">
+                        <div class="detail-label">错误详情</div>
+                        <div class="detail-value" style="color: #fca5a5;">${log.error_msg}</div>
+                    </div>
+                `;
+            }
+            
+            content.innerHTML = html;
+        }
+
+        function closeLogDetail() {
+            document.getElementById('log-detail-overlay').classList.remove('active');
+        }
+
+        async function showPlanConfig(planId) {
+            const overlay = document.getElementById('config-detail-overlay');
+            const content = document.getElementById('config-detail-content');
+            
+            overlay.classList.add('active');
+            content.innerHTML = '<div class="text-center text-white/50">加载中...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/plan/config/${planId}`);
+                const result = await response.json();
+                
+                if (result.success && result.data) {
+                    content.innerHTML = `
+                        <div class="detail-section-title">完整配置</div>
+                        <pre style="background: rgba(0,0,0,0.2); padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 12px; line-height: 1.6; color: white; border: 1px solid rgba(255,255,255,0.1);">${JSON.stringify(result.data, null, 2)}</pre>
+                    `;
+                } else {
+                    content.innerHTML = '<div class="text-center text-white/50">未找到配置信息</div>';
+                }
+            } catch (error) {
+                console.error('加载配置失败:', error);
+                content.innerHTML = '<div class="text-center text-red-300">加载失败</div>';
+            }
+        }
+
+        function closeConfigDetail() {
+            document.getElementById('config-detail-overlay').classList.remove('active');
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closePlanDetail();
+                closeLogDetail();
+                closeConfigDetail();
+            }
         });
+
+        document.addEventListener('click', function(e) {
+            const target = e.target;
+            if (target.tagName === 'INPUT' && (target.type === 'text' || target.type === 'number' || target.type === 'search')) {
+                target.select();
+            }
+        });
+
+        document.addEventListener('focus', function(e) {
+            const target = e.target;
+            if (target.tagName === 'INPUT' && (target.type === 'text' || target.type === 'number' || target.type === 'search')) {
+                target.select();
+            }
+        }, true);
     </script>
 </body>
 </html>

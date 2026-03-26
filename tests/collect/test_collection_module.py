@@ -54,6 +54,9 @@ class MockDatabase:
 class MockReader(BaseReader):
     """虚假的 Reader 实现"""
     
+    def __init__(self, config: dict):
+        super().__init__(config)
+    
     def _read_internal(self, exec_ctx) -> None:
         """生成虚假数据"""
         # 获取步骤上下文
@@ -78,6 +81,9 @@ class MockReader(BaseReader):
 class MockErrorReader(BaseReader):
     """会抛出错误的 Reader 实现"""
     
+    def __init__(self, config: dict):
+        super().__init__(config)
+    
     def _read_internal(self, exec_ctx) -> None:
         """抛出数据获取错误"""
         # 获取步骤上下文
@@ -93,6 +99,9 @@ class MockErrorReader(BaseReader):
 # ========================================================================
 class MockMapper(BaseMapper):
     """虚假的 Mapper 实现"""
+    
+    def __init__(self, config: dict):
+        super().__init__(config)
     
     def _map_internal(self, exec_ctx, mapper_step_ctx, mapped) -> None:
         """简单的字段映射"""
@@ -119,6 +128,9 @@ class MockMapper(BaseMapper):
 class MockErrorMapper(BaseMapper):
     """会抛出错误的 Mapper 实现"""
     
+    def __init__(self, config: dict):
+        super().__init__(config)
+    
     def _map_internal(self, exec_ctx, mapper_step_ctx, mapped) -> None:
         """抛出数据验证错误"""
         raise DataValidationError("Mock data validation error")
@@ -130,8 +142,8 @@ class MockErrorMapper(BaseMapper):
 class MockWriter(BaseWriter):
     """虚假的 Writer 实现"""
     
-    def __init__(self, source: str, writer_subtype: str, config: dict):
-        super().__init__(source, writer_subtype, config)
+    def __init__(self, config: dict):
+        super().__init__(config)
         self.written_data = []
     
     def _write_internal(self, exec_ctx, writer_step_ctx, prepared_df) -> None:
@@ -148,6 +160,9 @@ class MockWriter(BaseWriter):
 
 class MockErrorWriter(BaseWriter):
     """会抛出错误的 Writer 实现"""
+    
+    def __init__(self, config: dict):
+        super().__init__(config)
     
     def _write_internal(self, exec_ctx, writer_step_ctx, prepared_df) -> None:
         """抛出数据库写入错误"""
@@ -193,7 +208,6 @@ class TestCollectionModule:
             "plan_id": 1,
             "code": "600000.SH",
             "period": "daily",
-            "freq": 1440,  # 1天 = 1440分钟
             "timeline_date": datetime.now().date(),
             "timeline_start": datetime.now().date(),
             "timeline_end": datetime.now().date(),
@@ -354,7 +368,6 @@ class TestCollectionModule:
             "plan_id": 1,
             "code": "600000.SH",
             "period": "daily",
-            "freq": 1440,  # 1天 = 1440分钟
             "timeline_date": datetime.now().date(),
             "timeline_start": datetime.now().date(),
             "timeline_end": datetime.now().date(),

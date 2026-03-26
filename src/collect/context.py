@@ -16,6 +16,7 @@ import logging
 from pathlib import Path
 
 from .database import Database, StepDao, Columns
+from src.config import VALID_FREQS
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,11 @@ class StepInfo:
     finished_at: Optional[datetime] = None
     error_msg: Optional[str] = None
     try_count: int = 0
+    
+    def __post_init__(self):
+        """验证频率值是否合法"""
+        if self.freq is not None and self.freq not in VALID_FREQS:
+            raise ValueError(f"Invalid freq: {self.freq}. Must be one of: {sorted(VALID_FREQS)}")
     
     def get_description(self) -> str:
         """获取步骤描述"""
@@ -417,8 +423,8 @@ class ExecutionContext:
             raise ValueError("No current step attached")
         step_info = self._current_step_ctx.get_step_info()
         
-        # 获取文件名（相对路径）
-        filename = step_info.csv_file_path or self._build_step_file_path(step_info)
+        # 总是重新构建文件名，确保使用合法的频率值
+        filename = self._build_step_file_path(step_info)
         
         # 构建完整路径
         full_path = os.path.join(self._work_dir, filename)
@@ -446,7 +452,9 @@ class ExecutionContext:
         elif step_info.timeline_start and step_info.timeline_end:
             identifier_parts.append(f"{step_info.timeline_start.isoformat()}_{step_info.timeline_end.isoformat()}")
         if step_info.freq is not None:
-            identifier_parts.append(f"{step_info.freq}m")
+            # 使用config.py中的VALID_FREQS验证频率值
+            if step_info.freq in VALID_FREQS:
+                identifier_parts.append(f"{step_info.freq}m")
         if step_info.period:
             identifier_parts.append(step_info.period)
         filename = "__".join(identifier_parts) + ".csv"

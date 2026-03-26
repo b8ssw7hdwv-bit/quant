@@ -33,6 +33,9 @@ VALID_TIMELINE_CUTS = frozenset({
     "day", "week", "month", "quarter", "year"
 })
 
+# 合法的频率值（分钟）
+VALID_FREQS = frozenset({1, 5, 15, 30, 60, 120})
+
 # 合法的匹配策略
 VALID_MATCHING_STRATEGIES = frozenset[str]({"timeline", "code"})
 
