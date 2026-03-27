@@ -3,6 +3,10 @@
 # ----------------------------
 work/**
 data/**
+alerts/
+tests/alerts/
+tests/collect/work/
+tests/work/
 # ----------------------------
 # Byte-compiled / cache files
 # ----------------------------
